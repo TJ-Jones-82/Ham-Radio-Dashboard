@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#01341c">
+<title>POTA Mate · Ham Radio Dashboard</title>
+<script>
+try {
+  if (localStorage.getItem('pota-mate-view') === 'night') {
+    document.documentElement.dataset.view = 'night';
+    document.querySelector('meta[name="theme-color"]').content = '#000000';
+  }
+} catch {}
+</script>
+<link rel="icon" href="/favicon.ico" type="image/x-icon">
+<link rel="apple-touch-icon" sizes="180x180" href="/kr4ftv-icon-180.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<header class="top"><div class="top-inner">
+  <a class="brand" href="#overview"><img class="station-icon" src="/kr4ftv-icon-192.png" width="38" height="38" alt=""><span>POTA Mate<small>AMATEUR RADIO DASHBOARD</small></span></a>
+  <nav aria-label="Dashboard"><a href="#overview">Overview</a><a href="#spots">POTA Spots</a><a href="#band-plan">Band plan</a></nav>
+  <button class="primary" data-log>Log in WRL ↗</button>
+</div></header>
+<main id="overview">
+  <section class="intro"><div><p class="eyebrow"><span class="dot"></span> STATION WORKSPACE</p><h1>POTA Mate</h1><p class="sub">Check the bands, find a park, and log your next contact.</p></div><img class="station-art" src="/kr4ftv-header.png" width="2115" height="552" alt="KR4FTV Parks on the Air"><div class="station-display"><div id="clock" class="clock" aria-label="UTC time"></div><div class="view-switch" role="group" aria-label="Display mode"><button type="button" data-view-choice="day" aria-pressed="true">Day</button><button type="button" data-view-choice="night" aria-pressed="false">Night</button></div></div></section>
+  <div class="overview-grid">
+    <section class="panel map-panel" aria-labelledby="map-title">
+      <div class="panel-heading"><div><h2 id="map-title">POTA map</h2><p>Park locations for the spots shown below</p></div><button id="reset-map" class="plain">Reset view</button></div>
+      <div class="map"><div id="google-map" aria-label="Google map of POTA spots" hidden></div><canvas id="world" role="img" aria-label="World map of Parks on the Air spots"></canvas><div id="map-info" class="map-info" hidden><strong id="map-park"></strong><span id="map-activator"></span><button class="plain" id="map-log">Log in WRL</button></div><div class="zoom"><button id="zoom-in" aria-label="Zoom in">+</button><button id="zoom-out" aria-label="Zoom out">−</button></div><span class="map-key"><span class="dot"></span> SPOTTED PARK</span></div>
+      <div class="map-foot"><span id="map-count"></span><select id="map-spot" aria-label="Inspect mapped spot"><option value="">Select a spot</option></select></div>
+    </section>
+    <section class="panel conditions" aria-labelledby="band-title">
+      <div class="panel-heading"><div><h2 id="band-title">Band conditions</h2><p>HF propagation · HamQSL</p></div><button class="plain icon" id="refresh-solar" aria-label="Refresh band conditions">↻</button></div>
+      <div class="metrics"><div><span>SOLAR FLUX</span><strong id="flux">—</strong></div><div><span>K-INDEX</span><strong id="k-index">—</strong></div></div>
+      <table><thead><tr><th>Band</th><th>Day</th><th>Night</th></tr></thead><tbody id="bands"></tbody></table>
+      <p class="status" id="solar-status" role="status">Loading conditions…</p>
+    </section>
+  </div>
+  <section id="band-plan" class="panel spots" aria-labelledby="plan-title">
+    <div class="panel-heading"><div><h2 id="plan-title">U.S. band plan</h2><p>Operating privileges for common POTA bands in the contiguous United States</p></div></div>
+    <div class="filters plan-controls">
+      <label>License class <select id="plan-class"><option>Technician</option><option>General</option><option>Extra</option></select></label>
+      <label>Band <select id="plan-band"></select></label>
+    </div>
+    <div class="table-scroll"><table aria-label="Operating privileges"><thead><tr><th>Frequency (MHz)</th><th>Permitted modes</th></tr></thead><tbody id="plan-ranges"></tbody></table></div>
+    <p class="status" id="plan-notes" role="status"></p>
+    <div class="plan-sources"><a href="https://www.arrl.org/frequency-allocations" target="_blank" rel="noopener noreferrer">ARRL frequency allocations</a> · <a href="https://www.arrl.org/band-plan" target="_blank" rel="noopener noreferrer">Voluntary band plan</a> · <a href="https://www.ecfr.gov/current/title-47/chapter-I/subchapter-D/part-97/subpart-D" target="_blank" rel="noopener noreferrer">FCC Part 97 rules</a></div>
+  </section>
+  <section class="panel spots" aria-labelledby="lookup-title">
+    <div class="panel-heading"><div><h2 id="lookup-title">Callsign lookup</h2><p>Find worldwide DXCC entities, international POTA operator profiles, and U.S. license records.</p></div></div>
+    <form id="lookup-form" class="filters">
+      <input id="lookup-call" aria-label="Station callsign" placeholder="Callsign, e.g. W1AW" required maxlength="32" autocomplete="off" autocapitalize="characters" spellcheck="false">
+      <button class="primary" type="submit">Look up callsign</button>
+    </form>
+    <div id="lookup-result" class="status" aria-live="polite" hidden></div>
+  </section>
+  <section id="spots" class="panel spots">
+    <div class="panel-heading"><div><h2>POTA spots</h2><p>Parks on the Air activators</p></div><div class="actions"><label class="check"><input id="use-samples" type="checkbox"> Sample spots</label><button id="refresh-spots" class="plain">↻ Refresh</button></div></div>
+    <div class="filters"><input id="spot-search" type="search" placeholder="Search callsign, park, or reference" aria-label="Search spots"><select id="spot-mode" aria-label="Filter spot mode"><option value="">All modes</option></select></div>
+    <div class="table-scroll"><table><thead><tr><th>Callsign</th><th>Park</th><th>Frequency</th><th>Mode</th><th>Action</th></tr></thead><tbody id="spot-rows"></tbody></table></div>
+    <p class="status" id="spot-status" role="status">Loading spots…</p>
+  </section>
+  <section class="tools" aria-label="Station tools">
+    <div><h2>Station tools</h2><p>Use your existing operating tools alongside the dashboard.</p></div>
+    <div id="tool-links" class="actions"></div><button id="settings-button" class="plain">Configure links</button>
+  </section>
+  <footer><span>POTA Mate</span><span>Amateur radio station workspace</span></footer>
+</main>
+<dialog id="spot-handoff">
+  <div class="dialog-heading"><h2>Log this spot in WRL</h2><button type="button" data-close="spot-handoff" class="plain" aria-label="Close">×</button></div>
+  <p>Use these details when entering your contact in World Radio League.</p>
+  <label for="handoff-details" class="handoff-label">Spot details</label>
+  <textarea id="handoff-details" rows="5" readonly></textarea>
+  <p id="handoff-status" role="status"></p>
+  <div class="actions form-actions"><button id="copy-spot" class="plain">Copy details</button><a id="handoff-wrl" class="primary" target="_blank" rel="noopener noreferrer">Open WRL ↗</a></div>
+</dialog>
+<dialog id="settings"><form id="settings-form">
+  <div class="dialog-heading"><h2>Station tool links</h2><button type="button" data-close="settings" class="plain" aria-label="Close">×</button></div>
+  <label>QSO1 URL<input name="qso1" type="url" pattern="https?://.+" placeholder="https://"></label>
+  <label>WRL URL<input name="wrl" type="url" pattern="https?://.+" placeholder="https://"></label>
+  <div class="actions form-actions"><button type="button" data-close="settings" class="plain">Cancel</button><button class="primary">Save links</button></div>
+</form></dialog>
+</body>
+</html>

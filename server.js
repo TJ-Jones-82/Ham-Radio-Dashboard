@@ -1,0 +1,131 @@
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+
+import { load } from 'cheerio';
+
+import { parseCallsign } from '@ham2k/lib-callsigns';
+import { analyzeFromCountryFile, useBuiltinCountryFile } from '@ham2k/lib-country-files';
+
+useBuiltinCountryFile();
+
+async function arrlRecords(call) {
+  const upstream = await fetch('https://www.arrl.org/advanced-call-sign-search', {
+    method: 'POST',
+    body: new URLSearchParams({ _method: 'POST', 'data[Search][terms]': call, 'data[PubaccEn][type]': 'a' }),
+    signal: AbortSignal.timeout(20000),
+  });
+  if (!upstream.ok) throw new Error('ARRL search unavailable');
+  const $ = load(await upstream.text());
+  const items = $('.list2 li').has('h3');
+  if (!items.length && !$('#flashMessage').text().includes('There are no results')) {
+    throw new Error('Unrecognized ARRL response');
+  }
+  const records = [];
+  for (const item of items) {
+    const heading = $(item).find('h3').text().trim();
+    const parts = heading.split(',');
+    if (parts.pop().trim().toUpperCase() !== call) continue;
+    const details = $(item);
+    details.find('br').replaceWith('\n');
+    const fields = {};
+    for (const line of details.text().split('\n')) {
+      const location = line.trim().match(/,?\s+([A-Z]{2})\s+\d{5}(?:-\d{4})?$/);
+      if (location) fields['Registered state'] = location[1];
+      const match = line.trim().match(/^(License Class|Radio Service|Issue Date|Expire Date):\s*(.+)$/);
+      if (match) fields[match[1]] = match[2].trim();
+    }
+    records.push({ call, name: parts.join(',').trim(), fields });
+  }
+  return records;
+}
+
+async function potaRecords(call) {
+  const upstream = await fetch('https://api.pota.app/stats/user/' + encodeURIComponent(call), {
+    signal: AbortSignal.timeout(8000),
+  });
+  if (upstream.status === 404) return [];
+  if (!upstream.ok) throw new Error('POTA directory unavailable');
+  const profile = await upstream.json();
+  if (profile.callsign?.toUpperCase() !== call) throw new Error('Unexpected POTA response');
+  return [{ call, name: profile.name, fields: {} }];
+}
+
+async function searchLicense(call, response) {
+  const parsed = parseCallsign(call);
+  const base = parsed.baseCall || call;
+  const entity = analyzeFromCountryFile(parsed);
+  const usa = /^(?:[KNW]|A[A-L])/.test(base);
+  const source = usa ? 'ARRL license record' : 'POTA operator profile';
+  let records = [];
+  let message;
+  try {
+    records = usa ? await arrlRecords(base) : await potaRecords(base);
+    if (!records.length) message = 'No matching ' + source + ' for ' + base + '.';
+  } catch {
+    message = 'The ' + (usa ? 'ARRL' : 'POTA') + ' directory is temporarily unavailable.';
+  }
+  const mobile = parsed.postindicators?.some(value => ['AM', 'MM'].includes(value));
+  const geography = entity?.entityName && !mobile ? {
+    'DXCC entity': entity.entityName, 'CQ zone': entity.cqZone, 'ITU zone': entity.ituZone,
+  } : null;
+  response.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+  response.end(JSON.stringify({ records, source, geography, message }));
+}
+
+const files = {
+  '/kr4ftv-header.png': ['kr4ftv-header.png', 'image/png'],
+  '/kr4ftv-icon-512.png': ['kr4ftv-icon-512.png', 'image/png'],
+  '/favicon.ico': ['favicon.ico', 'image/x-icon'],
+  '/kr4ftv-icon-192.png': ['kr4ftv-icon-192.png', 'image/png'],
+  '/kr4ftv-icon-180.png': ['kr4ftv-icon-180.png', 'image/png'],
+  '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json'],
+  '/': ['index.html', 'text/html'],
+  '/style.css': ['style.css', 'text/css'],
+  '/app.js': ['app.js', 'text/javascript'],
+  '/world.json': ['world.json', 'application/json'],
+};
+const feeds = {
+  '/api/pota': 'https://api.pota.app/spot/activator',
+  '/api/solar': 'https://www.hamqsl.com/solarxml.php',
+};
+
+createServer(async (request, response) => {
+  const path = request.url?.split('?')[0];
+  try {
+    if (path === '/api/map-config') {
+      response.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      response.end(JSON.stringify({ browserKey: process.env.GOOGLE_MAPS_BROWSER_KEY || '' }));
+      return;
+    }
+    if (path === '/api/license') {
+      const call = new URL(request.url, 'http://localhost').searchParams.get('call') || '';
+      if (call.length > 32 || !/^[A-Z0-9]+(?:\/[A-Z0-9]+)*$/.test(call) || !/[A-Z]/.test(call) || !/\d/.test(call)) {
+        response.writeHead(400).end('Invalid callsign');
+        return;
+      }
+      await searchLicense(call, response);
+      return;
+    }
+    if (Object.hasOwn(feeds, path)) {
+      const upstream = await fetch(feeds[path], { signal: AbortSignal.timeout(7000) });
+      if (!upstream.ok) throw new Error('Upstream unavailable');
+      const body = await upstream.text();
+      if (path === '/api/pota' && !Array.isArray(JSON.parse(body))) throw new Error('Invalid spot feed');
+      if (path === '/api/solar' && !body.includes('<solardata>')) throw new Error('Invalid solar feed');
+      response.writeHead(200, { 'Content-Type': path === '/api/pota' ? 'application/json' : 'application/xml' });
+      response.end(body);
+      return;
+    }
+    if (!Object.hasOwn(files, path)) {
+      response.writeHead(404).end('Not found');
+      return;
+    }
+    const [file, type] = files[path];
+    const body = await readFile(new URL('./public/' + file, import.meta.url));
+    response.writeHead(200, { 'Content-Type': type.startsWith('image/') ? type : type + '; charset=utf-8' }).end(body);
+  } catch {
+    response.writeHead(502, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: 'Feed or file unavailable' }));
+  }
+}).listen(Number(process.env.PORT || 3000), '0.0.0.0', () => {
+  console.log('POTA Mate listening on port ' + (process.env.PORT || 3000));
+});

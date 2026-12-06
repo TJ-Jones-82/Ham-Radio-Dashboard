@@ -1,0 +1,578 @@
+const $ = (selector) => document.querySelector(selector);
+const $$ = (selector) => document.querySelectorAll(selector);
+const defaultLinks = { qso1: '', wrl: 'https://worldradioleague.com/' };
+const linksKey = 'pota-mate-shared-tool-links';
+
+function load(key, fallback) {
+  try { return JSON.parse(localStorage.getItem(key)) ?? fallback; }
+  catch { return fallback; }
+}
+
+let links = load(linksKey, defaultLinks);
+
+function save(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+    return true;
+  } catch {
+    alert('Browser storage is unavailable. Your changes were not saved.');
+    return false;
+  }
+}
+
+function el(tag, value, className) {
+  const node = document.createElement(tag);
+  node.textContent = value ?? '';
+  if (className) node.className = className;
+  return node;
+}
+
+function row(values) {
+  const node = el('tr');
+  for (const value of values) {
+    const cell = el('td');
+    cell.append(value instanceof Node ? value : String(value ?? '—'));
+    node.append(cell);
+  }
+  return node;
+}
+
+function emptyRow(body, message, columns) {
+  const cell = el('td', message, 'empty');
+  cell.colSpan = columns;
+  const tr = el('tr');
+  tr.append(cell);
+  body.replaceChildren(tr);
+}
+
+function button(label, action) {
+  const node = el('button', label, 'plain');
+  node.addEventListener('click', action);
+  return node;
+}
+
+function updateClock() {
+  $('#clock').textContent = new Date().toISOString().slice(11, 19) + ' UTC';
+}
+updateClock();
+setInterval(updateClock, 1000);
+
+function wrlUrl() {
+  return /^https?:\/\//i.test(links.wrl ?? '') ? links.wrl : defaultLinks.wrl;
+}
+
+$$('[data-log]').forEach((node) => node.addEventListener('click', () => {
+  window.open(wrlUrl(), '_blank', 'noopener,noreferrer');
+}));
+$$('[data-close]').forEach((node) => node.addEventListener('click', () => $('#' + node.dataset.close).close()));
+
+function openSpotHandoff(spot, frequency) {
+  $('#handoff-details').value = [
+    'Callsign: ' + (spot.activator || '—'),
+    'Frequency: ' + (frequency || '—'),
+    'Mode: ' + (spot.mode || '—'),
+    'POTA park: ' + (spot.reference || '—'),
+  ].join('\n');
+  $('#handoff-status').textContent = '';
+  $('#handoff-wrl').href = wrlUrl();
+  $('#spot-handoff').showModal();
+}
+
+$('#copy-spot').addEventListener('click', async () => {
+  const details = $('#handoff-details');
+  try {
+    await navigator.clipboard.writeText(details.value);
+    $('#handoff-status').textContent = 'Spot details copied.';
+  } catch {
+    details.focus();
+    details.select();
+    $('#handoff-status').textContent = 'Spot details selected. Use your browser’s Copy command.';
+  }
+});
+
+const sampleSpots = [
+  { activator: 'N0ABC', reference: 'US-1234', name: 'Sample park A', latitude: 38.54, longitude: -90.48, frequency: '14285', mode: 'SSB' },
+  { activator: 'W1XYZ', reference: 'US-5678', name: 'Sample park B', latitude: 44.35, longitude: -68.22, frequency: '7032', mode: 'CW' },
+  { activator: 'VE3ZZZ', reference: 'CA-0123', name: 'Sample park C', latitude: 45.57, longitude: -78.2, frequency: '14074', mode: 'FT8' },
+];
+let liveSpots = [];
+let spotStatus = 'Loading spots…';
+
+function spotFrequency(spot) {
+  const frequency = Number(spot.frequency) / 1000;
+  return Number.isFinite(frequency) && frequency > 0 ? frequency.toFixed(3) + ' MHz' : '';
+}
+
+let lookupVersion = 0;
+const callInput = $('#lookup-call');
+const lookupResult = $('#lookup-result');
+
+async function lookup(value) {
+  const version = ++lookupVersion;
+  callInput.value = value.trim().toUpperCase();
+  const call = callInput.value;
+  const valid = call.length <= 32 && /^[A-Z0-9]+(?:\/[A-Z0-9]+)*$/.test(call) && /[A-Z]/.test(call) && /\d/.test(call);
+  callInput.setCustomValidity(valid ? '' : 'Enter a callsign such as W1AW or W1AW/P.');
+  lookupResult.hidden = !valid;
+  if (!valid) return callInput.reportValidity();
+  lookupResult.textContent = 'Searching for ' + call + '…';
+  try {
+    const response = await fetch('/api/license?call=' + encodeURIComponent(call));
+    if (!response.ok) throw new Error('License search unavailable');
+    const { records, source, geography, message } = await response.json();
+    if (version !== lookupVersion) return;
+    lookupResult.replaceChildren();
+    if (geography) {
+      const summary = el('section', '', 'license-record');
+      summary.append(el('strong', call + ' · Country Files callsign match'));
+      for (const [label, value] of Object.entries(geography)) {
+        if (value != null) summary.append(el('p', label + ': ' + value));
+      }
+      lookupResult.append(summary);
+    }
+    if (message) lookupResult.append(el('p', message));
+    if (records.length) lookupResult.append(el('p', source));
+    for (const record of records) {
+      const section = el('section', '', 'license-record');
+      section.append(el('strong', [record.call, record.name].filter(Boolean).join(' · ')));
+      for (const [label, value] of Object.entries(record.fields)) {
+        section.append(el('p', label + ': ' + value));
+      }
+      lookupResult.append(section);
+    }
+  } catch {
+    if (version === lookupVersion) lookupResult.textContent = 'Callsign search is temporarily unavailable. Try again.';
+  }
+}
+
+$('#lookup-form').addEventListener('submit', event => {
+  event.preventDefault();
+  lookup(callInput.value);
+});
+callInput.addEventListener('input', () => {
+  callInput.setCustomValidity('');
+  lookupVersion++;
+  lookupResult.hidden = true;
+});
+
+function renderSpots() {
+  const sample = $('#use-samples').checked;
+  const spots = sample ? sampleSpots : liveSpots;
+  const filter = $('#spot-mode');
+  const selected = filter.value;
+  const available = [...new Set(spots.map((spot) => spot.mode).filter(Boolean))].sort();
+  filter.replaceChildren(new Option('All modes', ''), ...available.map((mode) => new Option(mode, mode)));
+  filter.value = available.includes(selected) ? selected : '';
+  const query = $('#spot-search').value.trim().toLowerCase();
+  const shown = spots.filter((spot) =>
+    (!filter.value || spot.mode === filter.value) &&
+    [spot.activator, spot.reference, spot.name].some((value) => String(value ?? '').toLowerCase().includes(query)),
+  );
+  const body = $('#spot-rows');
+  body.replaceChildren(...shown.map((spot) => {
+    const park = el('div', spot.reference || '—');
+    if (spot.name) park.append(el('span', spot.name, 'cell-note'));
+    const frequency = spotFrequency(spot);
+    return row([
+      button(spot.activator, () => {
+        lookup(spot.activator);
+        callInput.focus();
+        $('#lookup-title').scrollIntoView({ block: 'center' });
+      }), park, frequency || '—', spot.mode || '—',
+      button('Log in WRL', () => openSpotHandoff(spot, frequency)),
+    ]);
+  }));
+  const unavailable = !sample && !spots.length;
+  if (!shown.length) emptyRow(body, unavailable ? spotStatus : 'No spots match these filters.', 5);
+  updateMapSpots(shown, sample);
+  $('#spot-status').textContent = sample ? 'Sample data for trying the dashboard.' : unavailable ? '' : shown.length + ' of ' + spots.length + ' live spots';
+}
+
+async function refreshSpots() {
+  const refresh = $('#refresh-spots');
+  refresh.disabled = true;
+  spotStatus = 'Loading spots…';
+  liveSpots = [];
+  renderSpots();
+  try {
+    const response = await fetch('/api/pota');
+    if (!response.ok) throw new Error('Spot feed unavailable');
+    liveSpots = (await response.json()).filter((spot) => spot && spot.activator);
+    spotStatus = 'No active spots in the POTA feed.';
+  } catch {
+    spotStatus = 'Live POTA feed unavailable. Use Sample spots to try the logging workflow.';
+  } finally {
+    refresh.disabled = false;
+    renderSpots();
+  }
+}
+$('#refresh-spots').addEventListener('click', refreshSpots);
+$('#spot-search').addEventListener('input', renderSpots);
+$('#spot-mode').addEventListener('change', renderSpots);
+$('#use-samples').addEventListener('change', renderSpots);
+
+const bandNames = ['80m-40m', '30m-20m', '17m-15m', '12m-10m'];
+function renderSolar(xml) {
+  $('#flux').textContent = xml?.querySelector('solarflux')?.textContent || '—';
+  $('#k-index').textContent = xml?.querySelector('kindex')?.textContent || '—';
+  const body = $('#bands');
+  body.replaceChildren(...bandNames.map((band) => row([
+    band.replace('-', '–'),
+    ...['day', 'night'].map((period) => {
+      const rating = xml?.querySelector('band[name="' + band + '"][time="' + period + '"]')?.textContent.trim() || '—';
+      const tone = ['good', 'fair', 'poor'].includes(rating.toLowerCase()) ? rating.toLowerCase() : '';
+      return el('span', rating, 'pill ' + tone);
+    }),
+  ])));
+}
+
+async function refreshSolar() {
+  const refresh = $('#refresh-solar');
+  refresh.disabled = true;
+  $('#solar-status').textContent = 'Loading conditions…';
+  try {
+    const response = await fetch('/api/solar');
+    if (!response.ok) throw new Error('Solar feed unavailable');
+    const xml = new DOMParser().parseFromString(await response.text(), 'application/xml');
+    if (!xml.querySelector('solardata')) throw new Error('Invalid solar data');
+    renderSolar(xml);
+    const updated = xml.querySelector('updated')?.textContent?.trim();
+    $('#solar-status').textContent = updated ? 'Updated ' + updated : 'Latest report from HamQSL';
+  } catch {
+    renderSolar();
+    $('#solar-status').textContent = 'Live conditions unavailable.';
+  } finally {
+    refresh.disabled = false;
+  }
+}
+$('#refresh-solar').addEventListener('click', refreshSolar);
+
+function renderLinks() {
+  $('#tool-links').replaceChildren(...Object.entries({ qso1: 'QSO1', wrl: 'WRL' }).map(([key, label]) => {
+    const url = key === 'wrl' ? wrlUrl() : links[key];
+    if (!/^https?:\/\//i.test(url ?? '')) return button('Set ' + label + ' link', openSettings);
+    const link = el('a', label + ' ↗', 'plain');
+    link.href = url;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    return link;
+  }));
+}
+const settingsForm = $('#settings-form');
+function openSettings() {
+  for (const key of ['qso1', 'wrl']) settingsForm.elements.namedItem(key).value = links[key] || '';
+  $('#settings').showModal();
+}
+$('#settings-button').addEventListener('click', openSettings);
+settingsForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const next = Object.fromEntries(new FormData(settingsForm));
+  if (save(linksKey, next)) {
+    links = next;
+    renderLinks();
+    $('#settings').close();
+  }
+});
+
+function parkPoint(spot) {
+  const coordinates = [spot.longitude, spot.latitude];
+  if (coordinates.some((value) => !['string', 'number'].includes(typeof value) || String(value).trim() === '')) return null;
+  const [lon, lat] = coordinates.map(Number);
+  if (!Number.isFinite(lon) || !Number.isFinite(lat) || Math.abs(lon) > 180 || Math.abs(lat) > 90) return null;
+  if (lon === 0 && lat === 0) return null;
+  return [lon, lat];
+}
+
+const canvas = $('#world');
+const ctx = canvas.getContext('2d');
+let polygons = [];
+let markers = [];
+let drawnMarkers = [];
+let zoom = 1;
+let center = [0, 15];
+let focus = '';
+let selectedSpot = null;
+
+function decodeWorld(world) {
+  const { scale, translate } = world.transform;
+  const arcs = world.arcs.map((arc) => {
+    let x = 0;
+    let y = 0;
+    return arc.map(([dx, dy]) => {
+      x += dx;
+      y += dy;
+      return [x * scale[0] + translate[0], y * scale[1] + translate[1]];
+    });
+  });
+  const ring = (indexes) => indexes.flatMap((index) =>
+    index < 0 ? [...arcs[~index]].reverse() : arcs[index],
+  );
+  return world.objects.countries.geometries.flatMap((geometry) => {
+    if (geometry.type === 'Polygon') return [geometry.arcs.map(ring)];
+    if (geometry.type === 'MultiPolygon') return geometry.arcs.map((polygon) => polygon.map(ring));
+    return [];
+  });
+}
+
+let googleMap;
+
+function drawGoogleSpots() {
+  if (!googleMap) return;
+  googleMap.data.forEach(feature => googleMap.data.remove(feature));
+  for (const { id, point, spot } of markers) {
+    googleMap.data.add({
+      id,
+      geometry: new google.maps.LatLng(point[1], point[0]),
+      properties: { title: spot.reference + ' · ' + spot.activator },
+    });
+  }
+}
+
+function resetGoogleView() {
+  if (!markers.length) {
+    googleMap.setCenter({ lat: 20, lng: 0 });
+    googleMap.setZoom(2);
+    return;
+  }
+  if (markers.every(marker => marker.point[0] === markers[0].point[0] && marker.point[1] === markers[0].point[1])) {
+    googleMap.setCenter({ lat: markers[0].point[1], lng: markers[0].point[0] });
+    googleMap.setZoom(8);
+    return;
+  }
+  const bounds = new google.maps.LatLngBounds();
+  for (const { point } of markers) bounds.extend({ lat: point[1], lng: point[0] });
+  googleMap.fitBounds(bounds, 40);
+}
+
+async function loadGoogleMap() {
+  const response = await fetch('/api/map-config');
+  if (!response.ok) return;
+  const { browserKey } = await response.json();
+  if (!browserKey) return;
+  const host = $('#google-map');
+  window.gm_authFailure = () => {
+    googleMap = undefined;
+    host.hidden = true;
+    host.parentElement.classList.remove('google-active');
+    paintMap();
+  };
+  window.initializePotaMap = () => {
+    host.hidden = false;
+    googleMap = new google.maps.Map(host, {
+      center: { lat: 20, lng: 0 }, zoom: 2, streetViewControl: false, fullscreenControl: false,
+    });
+    host.parentElement.classList.add('google-active');
+    googleMap.data.setStyle(feature => ({ title: feature.getProperty('title') }));
+    googleMap.data.addListener('click', event => inspectSpot(event.feature.getId()));
+    drawGoogleSpots();
+    resetGoogleView();
+    delete window.initializePotaMap;
+  };
+  const script = document.createElement('script');
+  const url = new URL('https://maps.googleapis.com/maps/api/js');
+  url.search = new URLSearchParams({ key: browserKey, callback: 'initializePotaMap', loading: 'async' });
+  script.src = url.href;
+  script.async = true;
+  document.head.append(script);
+}
+
+function paintMap() {
+  const { width, height } = canvas.getBoundingClientRect();
+  if (!width || !height) return;
+  const dpr = devicePixelRatio || 1;
+  canvas.width = width * dpr;
+  canvas.height = height * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const scale = Math.min(width / 364, height / 154) * zoom;
+  const project = ([lon, lat]) => [width / 2 + (lon - center[0]) * scale, height / 2 - (lat - center[1]) * scale];
+  const night = document.documentElement.dataset.view === 'night';
+  ctx.strokeStyle = night ? '#2d1918' : '#274935';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let lon = -180; lon <= 180; lon += 30) {
+    ctx.moveTo(...project([lon, -90]));
+    ctx.lineTo(...project([lon, 90]));
+  }
+  for (let lat = -90; lat <= 90; lat += 30) {
+    ctx.moveTo(...project([-180, lat]));
+    ctx.lineTo(...project([180, lat]));
+  }
+  ctx.stroke();
+  ctx.fillStyle = night ? '#39201d' : '#526949';
+  ctx.strokeStyle = night ? '#673832' : '#a7a37e';
+  ctx.lineWidth = 0.55;
+  for (const polygon of polygons) {
+    ctx.beginPath();
+    for (const ring of polygon) {
+      ring.forEach((point, index) => {
+        if (index) ctx.lineTo(...project(point));
+        else ctx.moveTo(...project(point));
+      });
+      ctx.closePath();
+    }
+    ctx.fill('evenodd');
+    ctx.stroke();
+  }
+  drawnMarkers = markers.map(({ id, point }) => {
+    const [x, y] = project(point);
+    ctx.beginPath();
+    ctx.arc(x, y, id === focus ? 7 : 4, 0, Math.PI * 2);
+    ctx.fillStyle = night ? '#9aab79' : '#fcebc8';
+    ctx.fill();
+    ctx.strokeStyle = night ? '#0b0808' : '#01341c';
+    ctx.stroke();
+    return { id, x, y };
+  });
+}
+
+function inspectSpot(id, recenter = false) {
+  const marker = markers.find((item) => item.id === id);
+  focus = marker?.id || '';
+  selectedSpot = marker?.spot || null;
+  $('#map-spot').value = focus;
+  $('#map-info').hidden = !marker;
+  if (marker) {
+    const { spot } = marker;
+    $('#map-park').textContent = [spot.reference, spot.name].filter(Boolean).join(' · ');
+    $('#map-activator').textContent = [spot.activator, spotFrequency(spot), spot.mode].filter(Boolean).join(' · ');
+    if (recenter) {
+      center = marker.point;
+      googleMap?.panTo({ lat: center[1], lng: center[0] });
+    }
+  }
+  paintMap();
+}
+
+function updateMapSpots(spots, sample) {
+  markers = spots.map((spot) => ({
+    spot,
+    point: parkPoint(spot),
+    id: JSON.stringify([sample, spot.spotId ?? null, spot.activator, spot.reference, spot.frequency, spot.mode]),
+  })).filter(({ point }) => point);
+  const parks = new Set(markers.map(({ spot }) => spot.reference));
+  const missing = spots.length - markers.length;
+  $('#map-count').textContent = parks.size + (sample ? ' sample' : '') + (parks.size === 1 ? ' park mapped' : ' parks mapped') +
+    (missing ? ' · ' + missing + (missing === 1 ? ' spot' : ' spots') + ' without coordinates' : '');
+  const select = $('#map-spot');
+  select.disabled = !markers.length;
+  select.replaceChildren(new Option('Select a spot', ''), ...markers.map(({ id, spot }) =>
+    new Option([spot.reference, spot.activator, spotFrequency(spot)].filter(Boolean).join(' · '), id),
+  ));
+  drawGoogleSpots();
+  inspectSpot(focus);
+}
+
+canvas.addEventListener('click', (event) => {
+  const box = canvas.getBoundingClientRect();
+  const marker = drawnMarkers.find(({ x, y }) => Math.hypot(x - event.clientX + box.left, y - event.clientY + box.top) < 12);
+  inspectSpot(marker?.id || '');
+});
+$('#map-spot').addEventListener('change', (event) => inspectSpot(event.target.value, true));
+$('#map-log').addEventListener('click', () => {
+  if (selectedSpot) openSpotHandoff(selectedSpot, spotFrequency(selectedSpot));
+});
+$('#zoom-in').addEventListener('click', () => { zoom = Math.min(5, zoom * 1.35); paintMap(); });
+$('#zoom-out').addEventListener('click', () => { zoom = Math.max(1, zoom / 1.35); paintMap(); });
+$('#reset-map').addEventListener('click', () => { zoom = 1; center = [0, 15]; inspectSpot(''); if (googleMap) resetGoogleView(); });
+new ResizeObserver(paintMap).observe(canvas);
+fetch('/world.json').then((response) => response.json()).then((world) => {
+  polygons = decodeWorld(world);
+  paintMap();
+}).catch(() => {
+  canvas.setAttribute('aria-label', 'World boundaries unavailable');
+});
+
+renderLinks();
+renderSolar();
+refreshSpots();
+refreshSolar();
+
+loadGoogleMap().catch(() => { /* The local map is already displayed. */ });
+
+const viewButtons = $$('[data-view-choice]');
+function showView(view) {
+  document.documentElement.dataset.view = view;
+  $('meta[name="theme-color"]').content = view === 'night' ? '#000000' : '#01341c';
+  for (const button of viewButtons) {
+    button.setAttribute('aria-pressed', String(button.dataset.viewChoice === view));
+  }
+  paintMap();
+}
+for (const button of viewButtons) {
+  button.addEventListener('click', () => {
+    const view = button.dataset.viewChoice;
+    showView(view);
+    try { localStorage.setItem('pota-mate-view', view); } catch {}
+  });
+}
+showView(document.documentElement.dataset.view || 'day');
+
+// Class-specific segments follow ARRL's U.S. frequency allocations. Frequencies are MHz.
+const dataModes = 'CW, RTTY, data';
+const voiceModes = 'CW, phone, image';
+const vhfModes = 'CW, phone, image, MCW, RTTY, data';
+const generalExtra = ['General', 'Extra'];
+const bandPlans = [
+  { band: '160 m', segments: [['1.800–2.000', 'CW, phone, image, RTTY, data', generalExtra]] },
+  { band: '80 m', segments: [
+    ['3.525–3.600', 'CW only', ['Technician']],
+    ['3.525–3.600', dataModes, ['General']], ['3.800–4.000', voiceModes, ['General']],
+    ['3.500–3.600', dataModes, ['Extra']], ['3.600–4.000', voiceModes, ['Extra']],
+  ] },
+  { band: '60 m', segments: [
+    ['5.332, 5.348, 5.373, 5.405 (channel centers)', 'USB voice, CW, permitted data modes', generalExtra],
+    ['5.3515–5.3665', 'USB voice, CW, permitted data modes', generalExtra],
+  ], note: 'Secondary allocation. Channel centers are occupied-signal frequencies. For USB voice, tune 1.5 kHz below each listed center. Maximum 100 W ERP on the four channels and 9.15 W ERP in the continuous segment. Maximum bandwidth 2.8 kHz.' },
+  { band: '40 m', segments: [
+    ['7.025–7.125', 'CW only', ['Technician']],
+    ['7.025–7.125', dataModes, ['General']], ['7.175–7.300', voiceModes, ['General']],
+    ['7.000–7.125', dataModes, ['Extra']], ['7.125–7.300', voiceModes, ['Extra']],
+  ] },
+  { band: '30 m', segments: [['10.100–10.150', dataModes, generalExtra]], note: 'Maximum 200 W PEP. Amateur use is secondary.' },
+  { band: '20 m', segments: [
+    ['14.025–14.150', dataModes, ['General']], ['14.225–14.350', voiceModes, ['General']],
+    ['14.000–14.150', dataModes, ['Extra']], ['14.150–14.350', voiceModes, ['Extra']],
+  ] },
+  { band: '17 m', segments: [['18.068–18.110', dataModes, generalExtra], ['18.110–18.168', voiceModes, generalExtra]] },
+  { band: '15 m', segments: [
+    ['21.025–21.200', 'CW only', ['Technician']],
+    ['21.025–21.200', dataModes, ['General']], ['21.275–21.450', voiceModes, ['General']],
+    ['21.000–21.200', dataModes, ['Extra']], ['21.200–21.450', voiceModes, ['Extra']],
+  ] },
+  { band: '12 m', segments: [['24.890–24.930', dataModes, generalExtra], ['24.930–24.990', voiceModes, generalExtra]] },
+  { band: '10 m', segments: [
+    ['28.000–28.300', dataModes], ['28.300–28.500', 'CW, SSB voice', ['Technician']],
+    ['28.300–29.700', voiceModes, generalExtra],
+  ] },
+  { band: '6 m', segments: [['50.000–50.100', 'CW only'], ['50.100–54.000', vhfModes]], note: 'Primary FM simplex frequency: 52.525 MHz.' },
+  { band: '2 m', segments: [['144.000–144.100', 'CW only'], ['144.100–148.000', vhfModes]], note: 'National FM simplex calling frequency: 146.520 MHz.' },
+  { band: '1.25 m', segments: [['222.000–225.000', vhfModes]], note: '219–220 MHz has separate fixed digital message-forwarding rules.' },
+  { band: '70 cm', segments: [['420.000–450.000', vhfModes]], note: 'National FM simplex frequency: 446.000 MHz. The 420–430 MHz segment is unavailable north of Line A. Other geographic restrictions may apply.' },
+];
+
+const planClass = $('#plan-class');
+const planBand = $('#plan-band');
+planBand.replaceChildren(...bandPlans.map(({ band }) => new Option(band, band)));
+const savedPlan = load('pota-mate-band-plan', {});
+planClass.value = ['Technician', 'General', 'Extra'].includes(savedPlan?.license) ? savedPlan.license : 'Technician';
+planBand.value = bandPlans.some(plan => plan.band === savedPlan?.band) ? savedPlan.band : '10 m';
+
+function renderBandPlan() {
+  const plan = bandPlans.find(item => item.band === planBand.value);
+  const ranges = plan.segments.filter(([, , classes]) => !classes || classes.includes(planClass.value));
+  const body = $('#plan-ranges');
+  body.replaceChildren(...ranges.map(([frequency, modes]) => row([frequency, modes])));
+  if (!ranges.length) emptyRow(body, 'No ' + planClass.value + ' transmitting privileges on this band.', 2);
+  const technicianHF = planClass.value === 'Technician' && ['80 m', '40 m', '15 m', '10 m'].includes(plan.band);
+  $('#plan-notes').textContent = ranges.length ? [
+    technicianHF ? 'Maximum 200 W PEP.' : '', plan.note,
+    'Keep the entire transmitted signal within your authorized segment.',
+  ].filter(Boolean).join(' ') : '';
+}
+for (const control of [planClass, planBand]) {
+  control.addEventListener('change', () => {
+    renderBandPlan();
+    try { localStorage.setItem('pota-mate-band-plan', JSON.stringify({ license: planClass.value, band: planBand.value })); } catch {}
+  });
+}
+renderBandPlan();

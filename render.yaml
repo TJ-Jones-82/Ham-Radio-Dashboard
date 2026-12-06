@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: pota-mate
+    runtime: node
+    plan: free
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /
+    envVars:
+      - key: NODE_VERSION
+        value: "24.22.3"
