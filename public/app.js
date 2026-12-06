@@ -508,23 +508,27 @@ for (const button of viewButtons) {
 showView(document.documentElement.dataset.view || 'day');
 
 // Class-specific segments follow ARRL's U.S. frequency allocations. Frequencies are MHz.
-const dataModes = 'CW, RTTY, data';
-const voiceModes = 'CW, phone, image';
-const vhfModes = 'CW, phone, image, MCW, RTTY, data';
+const dataModes = ['CW', 'RTTY', 'Data'];
+const voiceModes = ['CW', 'Phone', 'Image'];
+const vhfModes = [...voiceModes, 'MCW', 'RTTY', 'Data'];
+const modeLabels = {
+  CW: 'CW', Phone: 'Phone (voice)', Image: 'Image', MCW: 'MCW',
+  RTTY: 'RTTY', Data: 'Digital data',
+};
 const generalExtra = ['General', 'Extra'];
 const bandPlans = [
-  { band: '160 m', segments: [['1.800–2.000', 'CW, phone, image, RTTY, data', generalExtra]] },
+  { band: '160 m', segments: [['1.800–2.000', [...voiceModes, 'RTTY', 'Data'], generalExtra]] },
   { band: '80 m', segments: [
-    ['3.525–3.600', 'CW only', ['Technician']],
+    ['3.525–3.600', ['CW'], ['Technician']],
     ['3.525–3.600', dataModes, ['General']], ['3.800–4.000', voiceModes, ['General']],
     ['3.500–3.600', dataModes, ['Extra']], ['3.600–4.000', voiceModes, ['Extra']],
   ] },
   { band: '60 m', segments: [
-    ['5.332, 5.348, 5.373, 5.405 (channel centers)', 'USB voice, CW, permitted data modes', generalExtra],
-    ['5.3515–5.3665', 'USB voice, CW, permitted data modes', generalExtra],
+    ['5.332, 5.348, 5.373, 5.405 (channel centers)', ['Phone', 'CW', 'Data'], generalExtra],
+    ['5.3515–5.3665', ['Phone', 'CW', 'Data'], generalExtra],
   ], note: 'Secondary allocation. Channel centers are occupied-signal frequencies. For USB voice, tune 1.5 kHz below each listed center. Maximum 100 W ERP on the four channels and 9.15 W ERP in the continuous segment. Maximum bandwidth 2.8 kHz.' },
   { band: '40 m', segments: [
-    ['7.025–7.125', 'CW only', ['Technician']],
+    ['7.025–7.125', ['CW'], ['Technician']],
     ['7.025–7.125', dataModes, ['General']], ['7.175–7.300', voiceModes, ['General']],
     ['7.000–7.125', dataModes, ['Extra']], ['7.125–7.300', voiceModes, ['Extra']],
   ] },
@@ -535,44 +539,63 @@ const bandPlans = [
   ] },
   { band: '17 m', segments: [['18.068–18.110', dataModes, generalExtra], ['18.110–18.168', voiceModes, generalExtra]] },
   { band: '15 m', segments: [
-    ['21.025–21.200', 'CW only', ['Technician']],
+    ['21.025–21.200', ['CW'], ['Technician']],
     ['21.025–21.200', dataModes, ['General']], ['21.275–21.450', voiceModes, ['General']],
     ['21.000–21.200', dataModes, ['Extra']], ['21.200–21.450', voiceModes, ['Extra']],
   ] },
   { band: '12 m', segments: [['24.890–24.930', dataModes, generalExtra], ['24.930–24.990', voiceModes, generalExtra]] },
   { band: '10 m', segments: [
-    ['28.000–28.300', dataModes], ['28.300–28.500', 'CW, SSB voice', ['Technician']],
+    ['28.000–28.300', dataModes], ['28.300–28.500', ['CW', 'Phone'], ['Technician']],
     ['28.300–29.700', voiceModes, generalExtra],
   ] },
-  { band: '6 m', segments: [['50.000–50.100', 'CW only'], ['50.100–54.000', vhfModes]], note: 'Primary FM simplex frequency: 52.525 MHz.' },
-  { band: '2 m', segments: [['144.000–144.100', 'CW only'], ['144.100–148.000', vhfModes]], note: 'National FM simplex calling frequency: 146.520 MHz.' },
+  { band: '6 m', segments: [['50.000–50.100', ['CW']], ['50.100–54.000', vhfModes]], note: 'Primary FM simplex frequency: 52.525 MHz.' },
+  { band: '2 m', segments: [['144.000–144.100', ['CW']], ['144.100–148.000', vhfModes]], note: 'National FM simplex calling frequency: 146.520 MHz.' },
   { band: '1.25 m', segments: [['222.000–225.000', vhfModes]], note: '219–220 MHz has separate fixed digital message-forwarding rules.' },
   { band: '70 cm', segments: [['420.000–450.000', vhfModes]], note: 'National FM simplex frequency: 446.000 MHz. The 420–430 MHz segment is unavailable north of Line A. Other geographic restrictions may apply.' },
 ];
 
 const planClass = $('#plan-class');
 const planBand = $('#plan-band');
+const planMode = $('#plan-mode');
+planMode.replaceChildren(new Option('All modes', ''), ...Object.entries(modeLabels).map(
+  ([value, label]) => new Option(label, value)
+));
 planBand.replaceChildren(...bandPlans.map(({ band }) => new Option(band, band)));
 const savedPlan = load('pota-mate-band-plan', {});
 planClass.value = ['Technician', 'General', 'Extra'].includes(savedPlan?.license) ? savedPlan.license : 'Technician';
 planBand.value = bandPlans.some(plan => plan.band === savedPlan?.band) ? savedPlan.band : '10 m';
 
+planMode.value = Object.hasOwn(modeLabels, savedPlan?.mode) ? savedPlan.mode : '';
+
 function renderBandPlan() {
   const plan = bandPlans.find(item => item.band === planBand.value);
-  const ranges = plan.segments.filter(([, , classes]) => !classes || classes.includes(planClass.value));
+  const ranges = plan.segments.filter(([, modes, classes]) =>
+    (!classes || classes.includes(planClass.value)) && (!planMode.value || modes.includes(planMode.value))
+  );
+  function label(mode) {
+    if (plan.band === '60 m' && mode === 'Phone') return 'USB voice';
+    if (plan.band === '60 m' && mode === 'Data') return 'Permitted data modes';
+    if (plan.band === '10 m' && planClass.value === 'Technician' && mode === 'Phone') return 'SSB voice';
+    return modeLabels[mode];
+  }
   const body = $('#plan-ranges');
-  body.replaceChildren(...ranges.map(([frequency, modes]) => row([frequency, modes])));
-  if (!ranges.length) emptyRow(body, 'No ' + planClass.value + ' transmitting privileges on this band.', 2);
+  body.replaceChildren(...ranges.map(([frequency, modes]) =>
+    row([frequency, planMode.value ? label(planMode.value) : modes.map(label).join(', ')])
+  ));
+  if (!ranges.length) {
+    const selection = planMode.value ? label(planMode.value) + ' on ' : '';
+    emptyRow(body, planClass.value + ': no transmitting privileges for ' + selection + plan.band + '.', 2);
+  }
   const technicianHF = planClass.value === 'Technician' && ['80 m', '40 m', '15 m', '10 m'].includes(plan.band);
   $('#plan-notes').textContent = ranges.length ? [
     technicianHF ? 'Maximum 200 W PEP.' : '', plan.note,
     'Keep the entire transmitted signal within your authorized segment.',
   ].filter(Boolean).join(' ') : '';
 }
-for (const control of [planClass, planBand]) {
+for (const control of [planClass, planBand, planMode]) {
   control.addEventListener('change', () => {
     renderBandPlan();
-    try { localStorage.setItem('pota-mate-band-plan', JSON.stringify({ license: planClass.value, band: planBand.value })); } catch {}
+    try { localStorage.setItem('pota-mate-band-plan', JSON.stringify({ license: planClass.value, band: planBand.value, mode: planMode.value })); } catch {}
   });
 }
 renderBandPlan();
