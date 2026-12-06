@@ -74,6 +74,8 @@ async function searchLicense(call, response) {
 }
 
 const files = {
+  '/leaflet.js': ['../node_modules/leaflet/dist/leaflet.js', 'text/javascript'],
+  '/leaflet.css': ['../node_modules/leaflet/dist/leaflet.css', 'text/css'],
   '/kr4ftv-header.png': ['kr4ftv-header.png', 'image/png'],
   '/kr4ftv-icon-512.png': ['kr4ftv-icon-512.png', 'image/png'],
   '/favicon.ico': ['favicon.ico', 'image/x-icon'],

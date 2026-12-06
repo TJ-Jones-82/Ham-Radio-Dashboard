@@ -606,24 +606,71 @@ let aprsReports = [];
 const activityPending = new Map();
 const activityStatus = (name, message) => { $('#'+name+'-status').textContent = message; };
 
+let stationMap, stationMarkers, observerMarker, coverageRing;
+
 function centerAprsMap(location) {
-  const lat = Number(location.lat).toFixed(2);
-  const lon = Number(location.lon).toFixed(2);
-  const map = $('#aprs-map');
-  const center = [lat, lon].join(',');
-  if (map.dataset.center === center) return;
-  map.dataset.center = center;
+  const center = [Number(location.lat), Number(location.lon)];
+  const [lat, lon] = center.map(value => value.toFixed(2));
   $('#aprs-map-link').href = 'https://aprs.fi/#!lat=' + lat + '&lng=' + lon + '&z=9';
   $('#aprs-map-panel').hidden = false;
-  map.srcdoc = `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
-    <style>body{margin:0}iframe{border:0;width:100%;height:360px;display:block}</style><body>
-    <script>var he_lat=${lat}, he_lng=${lon}, he_zoom=9, he_width="100%", he_height=360;</script>
-    <script src="https://aprs.fi/js/embed.js"></script>`;
+  if (!stationMap) {
+    stationMap = L.map('aprs-map', { scrollWheelZoom: false }).setView(center, 9);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
+      maxZoom: 19,
+    }).addTo(stationMap);
+    coverageRing = L.circle(center, { radius: 80467.2, weight: 1, fillOpacity: 0.04 }).addTo(stationMap);
+    observerMarker = L.circleMarker(center, { radius: 6, color: '#1866ae', fillOpacity: 1 })
+      .bindTooltip('Your location').addTo(stationMap);
+    stationMarkers = L.layerGroup().addTo(stationMap);
+  }
+  observerMarker.setLatLng(center);
+  coverageRing.setLatLng(center);
+  stationMap.fitBounds(coverageRing.getBounds(), { padding: [8, 8] });
+  $('#aprs-provider').open = false;
+  $('#aprs-provider-frame').removeAttribute('src');
 }
+
+// Resolve the provider's current embed URL in isolation, then navigate the
+// visible frame directly so aprs.fi can use its own origin and map storage.
+const providerFrame = $('#aprs-provider-frame');
+let embedResolver;
+$('#aprs-provider').addEventListener('toggle', () => {
+  embedResolver?.remove();
+  if (!$('#aprs-provider').open || providerFrame.hasAttribute('src')) return;
+  const lat = Number(radioLocation.lat).toFixed(2), lon = Number(radioLocation.lon).toFixed(2);
+  embedResolver = document.createElement('iframe');
+  embedResolver.hidden = true;
+  embedResolver.setAttribute('sandbox', 'allow-scripts');
+  embedResolver.srcdoc = `<body><script>
+    var he_lat=${lat}, he_lng=${lon}, he_zoom=9, he_width="100%", he_height=360;
+    new MutationObserver(() => {
+      const frame = document.querySelector('iframe[src]');
+      if (frame) parent.postMessage({aprsEmbed:frame.getAttribute('src')}, '*');
+    }).observe(document.body,{childList:true,subtree:true,attributes:true});
+    </script><script src="https://aprs.fi/js/embed.js"></script></body>`;
+  document.body.append(embedResolver);
+});
+window.addEventListener('message', event => {
+  if (!embedResolver || event.source !== embedResolver.contentWindow || typeof event.data?.aprsEmbed !== 'string') return;
+  const url = new URL(event.data.aprsEmbed, 'https://aprs.fi/');
+  if (url.origin !== 'https://aprs.fi') return;
+  providerFrame.src = url.href;
+  embedResolver.remove();
+});
 
 function displayAprs() {
   const now = Date.now();
   aprsReports = aprsReports.filter(item => now - item.seen <= 900_000);
+  if (stationMarkers) {
+    stationMarkers.clearLayers();
+    for (const report of aprsReports) {
+      if (!Number.isFinite(report.lat) || !Number.isFinite(report.lon)) continue;
+      const label = el('span', report.call + ' · ' + report.miles.toFixed(1) + ' mi');
+      L.circleMarker([report.lat, report.lon], { radius: 6, color: '#953900', fillColor: '#ffb95b', fillOpacity: 1 })
+        .bindTooltip(label).bindPopup(label.cloneNode(true)).addTo(stationMarkers);
+    }
+  }
   $('#aprs-rows').replaceChildren(...aprsReports.map(item => row([
     item.call, item.miles.toFixed(1), new Date(item.seen).toLocaleTimeString(),
   ])));
