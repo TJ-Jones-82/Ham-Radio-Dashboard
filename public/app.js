@@ -606,6 +606,21 @@ let aprsReports = [];
 const activityPending = new Map();
 const activityStatus = (name, message) => { $('#'+name+'-status').textContent = message; };
 
+function centerAprsMap(location) {
+  const lat = Number(location.lat).toFixed(2);
+  const lon = Number(location.lon).toFixed(2);
+  const map = $('#aprs-map');
+  const center = [lat, lon].join(',');
+  if (map.dataset.center === center) return;
+  map.dataset.center = center;
+  $('#aprs-map-link').href = 'https://aprs.fi/#!lat=' + lat + '&lng=' + lon + '&z=9';
+  $('#aprs-map-panel').hidden = false;
+  map.srcdoc = `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
+    <style>body{margin:0}iframe{border:0;width:100%;height:360px;display:block}</style><body>
+    <script>var he_lat=${lat}, he_lng=${lon}, he_zoom=9, he_width="100%", he_height=360;</script>
+    <script src="https://aprs.fi/js/embed.js"></script>`;
+}
+
 function displayAprs() {
   const now = Date.now();
   aprsReports = aprsReports.filter(item => now - item.seen <= 900_000);
@@ -658,6 +673,7 @@ for (const button of $$('[data-radio-location]')) {
     navigator.geolocation.getCurrentPosition(({ coords }) => {
       locationVersion++;
       radioLocation = { lat: coords.latitude.toFixed(4), lon: coords.longitude.toFixed(4) };
+      centerAprsMap(radioLocation);
       aprsReports = [];
       displayAprs();
       $('#repeaters-rows').replaceChildren();

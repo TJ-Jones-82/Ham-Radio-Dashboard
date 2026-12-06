@@ -78,6 +78,10 @@ try {
   <section class="panel spots" id="aprs" aria-labelledby="aprs-title">
     <div class="panel-heading"><div><h2 id="aprs-title">Local APRS</h2><p>APRS-IS position reports heard within 50 miles in the last 15 minutes.</p></div></div>
     <div class="filters"><button class="primary" data-radio-location>Use my location</button><button class="plain" id="aprs-refresh" disabled>Refresh</button></div>
+    <div id="aprs-map-panel" hidden>
+      <div class="panel-heading"><h3>aprs.fi map</h3><a id="aprs-map-link" target="_blank" rel="noopener noreferrer">Open full map ↗</a></div>
+      <iframe id="aprs-map" title="aprs.fi map near your location" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer"></iframe>
+    </div>
     <div class="table-scroll"><table aria-label="Local APRS"><thead><tr><th>Station</th><th>Miles</th><th>Last heard (local)</th></tr></thead><tbody id="aprs-rows"></tbody></table></div>
     <p class="status" id="aprs-status" role="status">Use your location to load nearby activity.</p>
   </section>
