@@ -696,8 +696,8 @@ async function refreshActivity(name) {
         rows.length ? 'Latest position per station, sorted by distance.' : 'No positions heard within 50 miles in the last 15 minutes.';
       activityStatus(name, message);
     } else {
-      const values = name === 'nets' ? r => [r.name, r.frequency, r.mode, r.control] :
-        r => [r.call, r.mhz.toFixed(4), r.mode, r.tone, r.city, r.miles.toFixed(1)];
+      const values = name === 'nets' ? r => [r.name, r.frequency, r.mode, r.digital, r.control] :
+        r => [r.call, r.mhz.toFixed(4), r.mode, r.digital, r.tone, r.city, r.miles.toFixed(1)];
       $('#'+name+'-rows').replaceChildren(...rows.map(r => row(values(r).map(value => value || '—'))));
       activityStatus(name, rows.length ? 'Updated ' + new Date().toLocaleTimeString() :
         name === 'nets' ? 'No active nets listed by NetLogger.' : 'No listed repeaters within 50 miles.');

@@ -76,12 +76,33 @@ function cachedFeed(url, ttl, decode) {
   };
 }
 
+// Listings often describe a bridge in free text while the RF mode stays FM.
+// Preserve the publisher's wording so numbers stay with their network and slot.
+const digitalTerm = /\b(?:echo[ -]?link|dmr|brandmeister|ysf|c4fm|(?:system )?fusion|wires[ -]?x|d[ -]?star|allstar(?:link)?|nxdn|p25|m17|xlx\d*|(?:ref|dcs|xrf)\d{3}[a-z]?|talk[ -]?groups?|tg\s*#?\s*\d+|reflector)\b/i;
+
+function digitalAccess(fields, node, group) {
+  const details = new Set();
+  const hasNetwork = fields.some(field => digitalTerm.test(field ?? ''));
+  for (const field of fields) {
+    for (const line of String(field ?? '').split(/\r?\n/)) {
+      const labeledNumber = /\b(?:node|room|group|time\s*slot|ts|cc|colou?r code)\s*[:#-]?\s*\d+\b/i;
+      if (digitalTerm.test(line) || (hasNetwork && labeledNumber.test(line))) details.add(line.trim());
+    }
+  }
+  const nodeText = String(node ?? '').trim();
+  if (nodeText && !/^(?:0|none|no|n\/a|false|-)$/i.test(nodeText)) details.add('Node: ' + nodeText);
+  const groupText = String(group ?? '').trim();
+  if (details.size && /^[1-9]\d*(?:\s*[,/]\s*\d+)*$/.test(groupText)) details.add('Listed group: ' + groupText);
+  return [...details].join(' · ');
+}
+
 const nets = cachedFeed('https://www.netlogger.org/api/GetActiveNets.php', 60_000, async response => {
   const xml = load(await response.text(), { xmlMode: true });
   if (!xml('ServerList > Server').length) throw Error('Invalid net listing');
   return xml('Server > Net').toArray().map(net => {
     const field = tag => xml(net).children(tag).text().trim();
-    return { name: field('NetName'), frequency: field('Frequency'), mode: field('Mode'), control: field('NetControl') };
+    return { name: field('NetName'), frequency: field('Frequency'), mode: field('Mode'), control: field('NetControl'),
+      digital: digitalAccess(['Mode', 'NetName', 'AltNetName', 'Frequency', 'Band', 'Comments', 'Remarks'].map(field)) };
   });
 });
 
@@ -92,7 +113,8 @@ const repeaters = cachedFeed('https://hearham.com/api/repeaters/v1', 86_400_000,
     String(r.longitude).trim() && validPoint(+r.latitude, +r.longitude) && +r.frequency > 0 &&
     !(+r.latitude === 0 && +r.longitude === 0) && ![false, 0, '0'].includes(r.operational))
     .map(r => ({ call: r.callsign, city: r.city, lat: +r.latitude, lon: +r.longitude,
-      mhz: +r.frequency / 1e6, tone: r.encode, mode: r.mode }));
+      mhz: +r.frequency / 1e6, tone: r.encode, mode: r.mode,
+      digital: digitalAccess([r.mode, r.group, r.description], r.internet_node, r.group) }));
 });
 
 export async function radioActivity(path, request, response) {
