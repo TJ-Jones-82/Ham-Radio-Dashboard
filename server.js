@@ -1,3 +1,4 @@
+import { radioActivity } from './radio-activity.js';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 
@@ -92,6 +93,10 @@ const feeds = {
 createServer(async (request, response) => {
   const path = request.url?.split('?')[0];
   try {
+    if (['/api/repeaters', '/api/aprs', '/api/nets'].includes(path)) {
+      await radioActivity(path, request, response);
+      return;
+    }
     if (path === '/api/map-config') {
       response.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       response.end(JSON.stringify({ browserKey: process.env.GOOGLE_MAPS_BROWSER_KEY || '' }));

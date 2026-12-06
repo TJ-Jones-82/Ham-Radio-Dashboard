@@ -599,3 +599,90 @@ for (const control of [planClass, planBand, planMode]) {
   });
 }
 renderBandPlan();
+
+let radioLocation;
+let locationVersion = 0;
+let aprsReports = [];
+const activityPending = new Map();
+const activityStatus = (name, message) => { $('#'+name+'-status').textContent = message; };
+
+function displayAprs() {
+  const now = Date.now();
+  aprsReports = aprsReports.filter(item => now - item.seen <= 900_000);
+  $('#aprs-rows').replaceChildren(...aprsReports.map(item => row([
+    item.call, item.miles.toFixed(1), new Date(item.seen).toLocaleTimeString(),
+  ])));
+}
+
+async function refreshActivity(name) {
+  const local = name !== 'nets';
+  if (local && !radioLocation) return;
+  const version = local ? locationVersion : 0;
+  if (activityPending.get(name) === version) return;
+  activityPending.set(name, version);
+  const params = local ? '?' + new URLSearchParams(radioLocation) : '';
+  try {
+    const response = await fetch('/api/' + name + params);
+    if (!response.ok) throw Error();
+    const { rows, connectedAt } = await response.json();
+    if (local && version !== locationVersion) return;
+    if (name === 'aprs') {
+      aprsReports = rows;
+      displayAprs();
+      const message = !connectedAt ? 'Waiting for the APRS-IS feed. Retrying automatically.' :
+        Date.now() - connectedAt < 900_000 ? 'Listening to APRS-IS. Building the 15-minute history.' :
+        rows.length ? 'Latest position per station, sorted by distance.' : 'No positions heard within 50 miles in the last 15 minutes.';
+      activityStatus(name, message);
+    } else {
+      const values = name === 'nets' ? r => [r.name, r.frequency, r.mode, r.control] :
+        r => [r.call, r.mhz.toFixed(4), r.mode, r.tone, r.city, r.miles.toFixed(1)];
+      $('#'+name+'-rows').replaceChildren(...rows.map(r => row(values(r).map(value => value || '—'))));
+      activityStatus(name, rows.length ? 'Updated ' + new Date().toLocaleTimeString() :
+        name === 'nets' ? 'No active nets listed by NetLogger.' : 'No listed repeaters within 50 miles.');
+    }
+  } catch {
+    if (local && version !== locationVersion) return;
+    if (name !== 'aprs') $('#'+name+'-rows').replaceChildren();
+    activityStatus(name, 'Feed unavailable. Use Refresh to try again.');
+  } finally {
+    if (activityPending.get(name) === version) activityPending.delete(name);
+  }
+}
+for (const button of $$('[data-radio-location]')) {
+  button.addEventListener('click', () => {
+    const locationStatus = message => {
+      for (const name of ['repeaters', 'aprs']) activityStatus(name, message);
+    };
+    if (!navigator.geolocation) return locationStatus('Location is unavailable in this browser.');
+    locationStatus('Getting your location…');
+    navigator.geolocation.getCurrentPosition(({ coords }) => {
+      locationVersion++;
+      radioLocation = { lat: coords.latitude.toFixed(4), lon: coords.longitude.toFixed(4) };
+      aprsReports = [];
+      displayAprs();
+      $('#repeaters-rows').replaceChildren();
+      locationStatus('Loading nearby activity…');
+      for (const name of ['repeaters', 'aprs']) {
+        $('#'+name+'-refresh').disabled = false;
+        refreshActivity(name);
+      }
+    }, () => locationStatus('Location unavailable. Allow location access and try again.'), {
+      timeout: 20_000, maximumAge: 60_000, enableHighAccuracy: true,
+    });
+  });
+}
+for (const name of ['repeaters', 'aprs', 'nets']) {
+  $('#'+name+'-refresh').addEventListener('click', () => refreshActivity(name));
+}
+function pollActivity() {
+  if (document.hidden) return;
+  displayAprs();
+  refreshActivity('aprs');
+  refreshActivity('nets');
+}
+setInterval(pollActivity, 30_000);
+setInterval(() => {
+  if (aprsReports.some(item => Date.now() - item.seen > 900_000)) displayAprs();
+}, 1000);
+document.addEventListener('visibilitychange', pollActivity);
+refreshActivity('nets');
