@@ -710,10 +710,58 @@ async function refreshActivity(name) {
     if (activityPending.get(name) === version) activityPending.delete(name);
   }
 }
+let radarMap, radarMarker, radarLayer;
+const radarRegions = [
+  ['hawaii', 15, 26, -164, -151],
+  ['alaska', 50, 72, -176, -126],
+  ['guam', 9, 18, 140, 150],
+  ['carib', 10, 25, -90, -60],
+  ['conus', 20, 55, -130, -60],
+];
+
+function centerRadar({ latitude, longitude }) {
+  const center = [latitude, longitude];
+  $('#radar-map').hidden = false;
+  if (!radarMap) {
+    radarMap = L.map('radar-map', { scrollWheelZoom: false });
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
+      maxZoom: 19,
+    }).addTo(radarMap);
+    radarMarker = L.circleMarker(center, { radius: 5, color: '#164e8a', fillColor: '#fff', fillOpacity: 1 })
+      .bindTooltip('Your location').addTo(radarMap);
+  }
+  radarMap.setView(center, 8);
+  radarMarker.setLatLng(center);
+  if (radarLayer) radarMap.removeLayer(radarLayer);
+  radarLayer = null;
+  const region = radarRegions.find(([, south, north, west, east]) =>
+    latitude >= south && latitude <= north && longitude >= west && longitude <= east);
+  if (!region) {
+    activityStatus('radar', 'Your location is outside the NWS regional radar mosaics.');
+    return;
+  }
+  const id = region[0];
+  let tileFailed = false;
+  radarLayer = L.tileLayer.wms('https://opengeo.ncep.noaa.gov/geoserver/ows', {
+    layers: id + ':' + id + '_bref_qcd', format: 'image/png', transparent: true,
+    opacity: 0.72, maxNativeZoom: 8, attribution: 'NOAA / National Weather Service',
+  }).on('loading', () => {
+    tileFailed = false;
+    activityStatus('radar', 'Loading NWS radar…');
+  }).on('tileerror', () => { tileFailed = true; }).on('load', () => {
+    activityStatus('radar', tileFailed ? 'Some radar imagery is unavailable. Open NWS radar for the official viewer.' :
+      'NWS base reflectivity · Map refreshed ' + new Date().toLocaleTimeString());
+  }).addTo(radarMap);
+}
+setInterval(() => {
+  if (radarLayer && !document.hidden) radarLayer.setParams({ _refresh: Math.floor(Date.now() / 300000) });
+}, 300000);
+
 for (const button of $$('[data-radio-location]')) {
   button.addEventListener('click', () => {
     const locationStatus = message => {
-      for (const name of ['repeaters', 'aprs']) activityStatus(name, message);
+      for (const name of ['repeaters', 'aprs', 'radar']) activityStatus(name, message);
     };
     if (!navigator.geolocation) return locationStatus('Location is unavailable in this browser.');
     locationStatus('Getting your location…');
@@ -725,6 +773,7 @@ for (const button of $$('[data-radio-location]')) {
       displayAprs();
       $('#repeaters-rows').replaceChildren();
       locationStatus('Loading nearby activity…');
+      centerRadar(coords);
       for (const name of ['repeaters', 'aprs']) {
         $('#'+name+'-refresh').disabled = false;
         refreshActivity(name);

@@ -69,3 +69,5 @@
 #aprs-provider-frame:not([src]) { display:none; }
 
 :is(#repeaters, #nets) td:nth-child(4) { min-width:9rem; max-width:24rem; white-space:normal; overflow-wrap:anywhere; }
+
+#radar-map { width:100%; height:clamp(300px, 45vh, 480px); isolation:isolate; }
