@@ -74,6 +74,9 @@ async function searchLicense(call, response) {
 }
 
 const files = {
+  '/maplibre-gl.js': ['../node_modules/maplibre-gl/dist/maplibre-gl.js', 'text/javascript'],
+  '/maplibre-gl.css': ['../node_modules/maplibre-gl/dist/maplibre-gl.css', 'text/css'],
+  '/leaflet-maplibre.js': ['../node_modules/@maplibre/maplibre-gl-leaflet/leaflet-maplibre-gl.js', 'text/javascript'],
   '/leaflet.js': ['../node_modules/leaflet/dist/leaflet.js', 'text/javascript'],
   '/leaflet.css': ['../node_modules/leaflet/dist/leaflet.css', 'text/css'],
   '/kr4ftv-header.png': ['kr4ftv-header.png', 'image/png'],
@@ -97,11 +100,6 @@ createServer(async (request, response) => {
   try {
     if (['/api/repeaters', '/api/aprs', '/api/nets'].includes(path)) {
       await radioActivity(path, request, response);
-      return;
-    }
-    if (path === '/api/map-config') {
-      response.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-      response.end(JSON.stringify({ browserKey: process.env.GOOGLE_MAPS_BROWSER_KEY || '' }));
       return;
     }
     if (path === '/api/license') {

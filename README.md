@@ -21,6 +21,6 @@ Deploy this folder at the root of its own HTTPS origin with a Node web-service h
 
 Log in WRL opens World Radio League. Each visitor uses their own WRL browser session. A spot provides copyable details for entering a QSO there. The shared server has no WRL API integration. No WRL key is needed. Station links and display preferences live in the visitor’s browser.
 
-The built-in map needs no credentials. To enable Google Maps, configure your deployment’s own website-restricted GOOGLE_MAPS_BROWSER_KEY for its HTTPS origin.
+POTA, APRS and radar maps use the OpenFreeMap Liberty basemap without an API key.
 
 The bundled map data is licensed in public/world-license.txt.

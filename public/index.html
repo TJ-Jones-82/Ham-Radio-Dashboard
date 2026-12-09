@@ -18,7 +18,10 @@ try {
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/leaflet.css">
+<link rel="stylesheet" href="/maplibre-gl.css">
+<script defer src="/maplibre-gl.js"></script>
 <script defer src="/leaflet.js"></script>
+<script defer src="/leaflet-maplibre.js"></script>
 <script type="module" src="/app.js"></script>
 </head>
 <body>
@@ -32,7 +35,7 @@ try {
   <div class="overview-grid">
     <section class="panel map-panel" aria-labelledby="map-title">
       <div class="panel-heading"><div><h2 id="map-title">POTA map</h2><p>Park locations for the spots shown below</p></div><button id="reset-map" class="plain">Reset view</button></div>
-      <div class="map"><div id="google-map" aria-label="Google map of POTA spots" hidden></div><canvas id="world" role="img" aria-label="World map of Parks on the Air spots"></canvas><div id="map-info" class="map-info" hidden><strong id="map-park"></strong><span id="map-activator"></span><button class="plain" id="map-log">Log in WRL</button></div><div class="zoom"><button id="zoom-in" aria-label="Zoom in">+</button><button id="zoom-out" aria-label="Zoom out">−</button></div><span class="map-key"><span class="dot"></span> SPOTTED PARK</span></div>
+      <div class="map"><div id="spot-map" aria-label="POTA spots map"></div><canvas id="world" role="img" aria-label="World map of Parks on the Air spots"></canvas><div id="map-info" class="map-info" hidden><strong id="map-park"></strong><span id="map-activator"></span><button class="plain" id="map-log">Log in WRL</button></div><div class="zoom"><button id="zoom-in" aria-label="Zoom in">+</button><button id="zoom-out" aria-label="Zoom out">−</button></div><span class="map-key"><span class="dot"></span> SPOTTED PARK</span></div>
       <div class="map-foot"><span id="map-count"></span><select id="map-spot" aria-label="Inspect mapped spot"><option value="">Select a spot</option></select></div>
     </section>
     <section class="panel conditions" aria-labelledby="band-title">
@@ -83,10 +86,6 @@ try {
     <div id="aprs-map-panel" hidden>
       <div class="panel-heading"><h3>Nearby APRS stations</h3><a id="aprs-map-link" target="_blank" rel="noopener noreferrer">Open aprs.fi ↗</a></div>
       <div id="aprs-map" aria-label="Nearby station positions and 50-mile radius"></div>
-      <details id="aprs-provider"><summary>View aprs.fi map</summary>
-        <p class="status">If the embedded view is unavailable, use Open aprs.fi above.</p>
-        <iframe id="aprs-provider-frame" title="aprs.fi map near your location"></iframe>
-      </details>
     </div>
     <div class="table-scroll"><table aria-label="Local APRS"><thead><tr><th>Station</th><th>Miles</th><th>Last heard (local)</th></tr></thead><tbody id="aprs-rows"></tbody></table></div>
     <p class="status" id="aprs-status" role="status">Use your location to load nearby activity.</p>

@@ -314,66 +314,57 @@ function decodeWorld(world) {
   });
 }
 
-let googleMap;
+const libertyStyle = 'https://tiles.openfreemap.org/styles/liberty';
+let spotMap;
+let spotPins = [];
+let fittedSpots = false;
 
-function drawGoogleSpots() {
-  if (!googleMap) return;
-  googleMap.data.forEach(feature => googleMap.data.remove(feature));
-  for (const { id, point, spot } of markers) {
-    googleMap.data.add({
-      id,
-      geometry: new google.maps.LatLng(point[1], point[0]),
-      properties: { title: spot.reference + ' · ' + spot.activator },
+function drawSpotPins() {
+  if (!spotMap) return;
+  for (const pin of spotPins) pin.remove();
+  spotPins = markers.map(({ id, point, spot }) => {
+    const button = document.createElement('button');
+    button.className = 'spot-pin';
+    button.type = 'button';
+    button.title = [spot.reference, spot.activator].join(' · ');
+    button.setAttribute('aria-label', button.title);
+    button.addEventListener('click', () => inspectSpot(id));
+    return new maplibregl.Marker({ element: button }).setLngLat(point).addTo(spotMap);
+  });
+  if (markers.length && !fittedSpots) {
+    resetSpotView();
+    fittedSpots = true;
+  }
+}
+
+function resetSpotView() {
+  if (!markers.length) return spotMap.jumpTo({ center: [0, 20], zoom: 2 });
+  const bounds = new maplibregl.LngLatBounds();
+  for (const marker of markers) bounds.extend(marker.point);
+  spotMap.fitBounds(bounds, { padding: 40, maxZoom: 8, duration: 0 });
+}
+
+function loadSpotMap() {
+  const host = $('#spot-map');
+  try {
+    spotMap = new maplibregl.Map({ container: host, style: libertyStyle, center: [0, 20], zoom: 2 });
+    spotMap.addControl(new maplibregl.NavigationControl({ showCompass: false }));
+    spotMap.once('style.load', () => {
+      host.parentElement.classList.add('vector-active');
+      drawSpotPins();
     });
-  }
-}
-
-function resetGoogleView() {
-  if (!markers.length) {
-    googleMap.setCenter({ lat: 20, lng: 0 });
-    googleMap.setZoom(2);
-    return;
-  }
-  if (markers.every(marker => marker.point[0] === markers[0].point[0] && marker.point[1] === markers[0].point[1])) {
-    googleMap.setCenter({ lat: markers[0].point[1], lng: markers[0].point[0] });
-    googleMap.setZoom(8);
-    return;
-  }
-  const bounds = new google.maps.LatLngBounds();
-  for (const { point } of markers) bounds.extend({ lat: point[1], lng: point[0] });
-  googleMap.fitBounds(bounds, 40);
-}
-
-async function loadGoogleMap() {
-  const response = await fetch('/api/map-config');
-  if (!response.ok) return;
-  const { browserKey } = await response.json();
-  if (!browserKey) return;
-  const host = $('#google-map');
-  window.gm_authFailure = () => {
-    googleMap = undefined;
+  } catch {
+    // The built-in map supports devices without WebGL.
     host.hidden = true;
-    host.parentElement.classList.remove('google-active');
-    paintMap();
-  };
-  window.initializePotaMap = () => {
-    host.hidden = false;
-    googleMap = new google.maps.Map(host, {
-      center: { lat: 20, lng: 0 }, zoom: 2, streetViewControl: false, fullscreenControl: false,
-    });
-    host.parentElement.classList.add('google-active');
-    googleMap.data.setStyle(feature => ({ title: feature.getProperty('title') }));
-    googleMap.data.addListener('click', event => inspectSpot(event.feature.getId()));
-    drawGoogleSpots();
-    resetGoogleView();
-    delete window.initializePotaMap;
-  };
-  const script = document.createElement('script');
-  const url = new URL('https://maps.googleapis.com/maps/api/js');
-  url.search = new URLSearchParams({ key: browserKey, callback: 'initializePotaMap', loading: 'async' });
-  script.src = url.href;
-  script.async = true;
-  document.head.append(script);
+  }
+}
+
+function addLibertyLayer(map) {
+  try {
+    L.maplibreGL({ style: libertyStyle }).addTo(map);
+  } catch {
+    // Preserve the Leaflet overlays on devices without WebGL.
+  }
 }
 
 function paintMap() {
@@ -437,7 +428,7 @@ function inspectSpot(id, recenter = false) {
     $('#map-activator').textContent = [spot.activator, spotFrequency(spot), spot.mode].filter(Boolean).join(' · ');
     if (recenter) {
       center = marker.point;
-      googleMap?.panTo({ lat: center[1], lng: center[0] });
+      spotMap?.panTo(center);
     }
   }
   paintMap();
@@ -458,7 +449,7 @@ function updateMapSpots(spots, sample) {
   select.replaceChildren(new Option('Select a spot', ''), ...markers.map(({ id, spot }) =>
     new Option([spot.reference, spot.activator, spotFrequency(spot)].filter(Boolean).join(' · '), id),
   ));
-  drawGoogleSpots();
+  drawSpotPins();
   inspectSpot(focus);
 }
 
@@ -473,7 +464,7 @@ $('#map-log').addEventListener('click', () => {
 });
 $('#zoom-in').addEventListener('click', () => { zoom = Math.min(5, zoom * 1.35); paintMap(); });
 $('#zoom-out').addEventListener('click', () => { zoom = Math.max(1, zoom / 1.35); paintMap(); });
-$('#reset-map').addEventListener('click', () => { zoom = 1; center = [0, 15]; inspectSpot(''); if (googleMap) resetGoogleView(); });
+$('#reset-map').addEventListener('click', () => { zoom = 1; center = [0, 15]; inspectSpot(''); if (spotMap) resetSpotView(); });
 new ResizeObserver(paintMap).observe(canvas);
 fetch('/world.json').then((response) => response.json()).then((world) => {
   polygons = decodeWorld(world);
@@ -487,7 +478,7 @@ renderSolar();
 refreshSpots();
 refreshSolar();
 
-loadGoogleMap().catch(() => { /* The local map is already displayed. */ });
+loadSpotMap();
 
 const viewButtons = $$('[data-view-choice]');
 function showView(view) {
@@ -614,11 +605,8 @@ function centerAprsMap(location) {
   $('#aprs-map-link').href = 'https://aprs.fi/#!lat=' + lat + '&lng=' + lon + '&z=9';
   $('#aprs-map-panel').hidden = false;
   if (!stationMap) {
-    stationMap = L.map('aprs-map', { scrollWheelZoom: false }).setView(center, 9);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
-      maxZoom: 19,
-    }).addTo(stationMap);
+    stationMap = L.map('aprs-map', { scrollWheelZoom: false, maxZoom: 19 }).setView(center, 9);
+    addLibertyLayer(stationMap);
     coverageRing = L.circle(center, { radius: 80467.2, weight: 1, fillOpacity: 0.04 }).addTo(stationMap);
     observerMarker = L.circleMarker(center, { radius: 6, color: '#1866ae', fillOpacity: 1 })
       .bindTooltip('Your location').addTo(stationMap);
@@ -627,37 +615,7 @@ function centerAprsMap(location) {
   observerMarker.setLatLng(center);
   coverageRing.setLatLng(center);
   stationMap.fitBounds(coverageRing.getBounds(), { padding: [8, 8] });
-  $('#aprs-provider').open = false;
-  $('#aprs-provider-frame').removeAttribute('src');
 }
-
-// Resolve the provider's current embed URL in isolation, then navigate the
-// visible frame directly so aprs.fi can use its own origin and map storage.
-const providerFrame = $('#aprs-provider-frame');
-let embedResolver;
-$('#aprs-provider').addEventListener('toggle', () => {
-  embedResolver?.remove();
-  if (!$('#aprs-provider').open || providerFrame.hasAttribute('src')) return;
-  const lat = Number(radioLocation.lat).toFixed(2), lon = Number(radioLocation.lon).toFixed(2);
-  embedResolver = document.createElement('iframe');
-  embedResolver.hidden = true;
-  embedResolver.setAttribute('sandbox', 'allow-scripts');
-  embedResolver.srcdoc = `<body><script>
-    var he_lat=${lat}, he_lng=${lon}, he_zoom=9, he_width="100%", he_height=360;
-    new MutationObserver(() => {
-      const frame = document.querySelector('iframe[src]');
-      if (frame) parent.postMessage({aprsEmbed:frame.getAttribute('src')}, '*');
-    }).observe(document.body,{childList:true,subtree:true,attributes:true});
-    </script><script src="https://aprs.fi/js/embed.js"></script></body>`;
-  document.body.append(embedResolver);
-});
-window.addEventListener('message', event => {
-  if (!embedResolver || event.source !== embedResolver.contentWindow || typeof event.data?.aprsEmbed !== 'string') return;
-  const url = new URL(event.data.aprsEmbed, 'https://aprs.fi/');
-  if (url.origin !== 'https://aprs.fi') return;
-  providerFrame.src = url.href;
-  embedResolver.remove();
-});
 
 function displayAprs() {
   const now = Date.now();
@@ -723,11 +681,8 @@ function centerRadar({ latitude, longitude }) {
   const center = [latitude, longitude];
   $('#radar-map').hidden = false;
   if (!radarMap) {
-    radarMap = L.map('radar-map', { scrollWheelZoom: false });
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
-      maxZoom: 19,
-    }).addTo(radarMap);
+    radarMap = L.map('radar-map', { scrollWheelZoom: false, maxZoom: 19 });
+    addLibertyLayer(radarMap);
     radarMarker = L.circleMarker(center, { radius: 5, color: '#164e8a', fillColor: '#fff', fillOpacity: 1 })
       .bindTooltip('Your location').addTo(radarMap);
   }
