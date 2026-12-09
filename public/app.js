@@ -213,8 +213,9 @@ $('#use-samples').addEventListener('change', renderSpots);
 
 const bandNames = ['80m-40m', '30m-20m', '17m-15m', '12m-10m'];
 function renderSolar(xml) {
-  $('#flux').textContent = xml?.querySelector('solarflux')?.textContent || '—';
-  $('#k-index').textContent = xml?.querySelector('kindex')?.textContent || '—';
+  for (const reading of $$('[data-solar]')) {
+    reading.textContent = xml?.querySelector('solardata > ' + reading.dataset.solar)?.textContent.trim() || '—';
+  }
   const body = $('#bands');
   body.replaceChildren(...bandNames.map((band) => row([
     band.replace('-', '–'),

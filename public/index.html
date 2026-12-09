@@ -39,8 +39,16 @@ try {
       <div class="map-foot"><span id="map-count"></span><select id="map-spot" aria-label="Inspect mapped spot"><option value="">Select a spot</option></select></div>
     </section>
     <section class="panel conditions" aria-labelledby="band-title">
-      <div class="panel-heading"><div><h2 id="band-title">Band conditions</h2><p>HF propagation · HamQSL</p></div><button class="plain icon" id="refresh-solar" aria-label="Refresh band conditions">↻</button></div>
-      <div class="metrics"><div><span>SOLAR FLUX</span><strong id="flux">—</strong></div><div><span>K-INDEX</span><strong id="k-index">—</strong></div></div>
+      <div class="panel-heading"><div><h2 id="band-title">Solar and band conditions</h2><p>HF propagation · HamQSL</p></div><button class="plain icon" id="refresh-solar" aria-label="Refresh solar and band conditions">↻</button></div>
+      <div class="metrics solar-metrics">
+        <div><span>Solar flux (SFU)</span><strong data-solar="solarflux">—</strong></div>
+        <div><span>Sunspot number</span><strong data-solar="sunspots">—</strong></div>
+        <div><span>A-index</span><strong data-solar="aindex">—</strong></div>
+        <div><span>K-index</span><strong data-solar="kindex">—</strong></div>
+        <div><span>Solar X-ray class</span><strong data-solar="xray">—</strong></div>
+        <div><span>Solar wind (km/s)</span><strong data-solar="solarwind">—</strong></div>
+        <div><span>Geomagnetic field</span><strong data-solar="geomagfield">—</strong></div>
+      </div>
       <table><thead><tr><th>Band</th><th>Day</th><th>Night</th></tr></thead><tbody id="bands"></tbody></table>
       <p class="status" id="solar-status" role="status">Loading conditions…</p>
     </section>
