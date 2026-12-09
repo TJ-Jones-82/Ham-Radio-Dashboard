@@ -1,3 +1,4 @@
+import zipcodes from 'zipcodes';
 import { radioActivity } from './radio-activity.js';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -99,12 +100,9 @@ createServer(async (request, response) => {
       const zip = query.get('zip');
       if (zip) {
         if (!/^\d{5}$/.test(zip)) return response.writeHead(400).end();
-        const upstream = await fetch('https://api.zippopotam.us/us/' + zip, { signal: AbortSignal.timeout(6000) });
-        if (upstream.status === 404) return response.writeHead(404).end();
-        if (!upstream.ok) throw Error('ZIP directory unavailable');
-        const place = (await upstream.json()).places?.[0];
-        lat = Number(place?.latitude);
-        lon = Number(place?.longitude);
+        const place = zipcodes.lookup(zip);
+        if (!place) return response.writeHead(404).end();
+        ({ latitude: lat, longitude: lon } = place);
       } else if (!query.get('lat')?.trim() || !query.get('lon')?.trim()) {
         return response.writeHead(400).end();
       }
@@ -113,12 +111,22 @@ createServer(async (request, response) => {
       }
       const data = '[out:json][timeout:12];nwr(around:25000,'+lat.toFixed(3)+','+lon.toFixed(3)+')' +
         '["amenity"~"^(police|fire_station|ambulance_station)$"][~"^(phone|contact:phone)$"~"."];out tags 50;';
-      const upstream = await fetch('https://overpass-api.de/api/interpreter', {
-        method: 'POST', body: new URLSearchParams({ data }), signal: AbortSignal.timeout(16000),
-      });
-      if (!upstream.ok) throw Error('Phone directory unavailable');
-      const directory = await upstream.json();
-      if (directory.remark || !Array.isArray(directory.elements)) throw Error('Incomplete phone directory response');
+      let directory;
+      for (const host of ['overpass-api.de', 'overpass.private.coffee']) {
+        try {
+          const upstream = await fetch('https://' + host + '/api/interpreter?' + new URLSearchParams({ data }), {
+            signal: AbortSignal.timeout(15000),
+          });
+          if (!upstream.ok) continue;
+          const payload = await upstream.json();
+          if (payload.remark || !Array.isArray(payload.elements)) continue;
+          directory = payload;
+          break;
+        } catch {
+          // Try the alternate directory endpoint.
+        }
+      }
+      if (!directory) return response.writeHead(503).end();
       const seen = new Set();
       const listings = [];
       for (const item of directory.elements) {
