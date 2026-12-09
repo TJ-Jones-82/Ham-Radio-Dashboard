@@ -25,7 +25,7 @@ try {
 <script type="module" src="/app.js"></script>
 </head>
 <body>
-<header class="top"><div class="top-inner">
+<header class="top" id="page-top" tabindex="-1"><div class="top-inner">
   <a class="brand" href="#overview"><img class="station-icon" src="/kr4ftv-icon-192.png" width="38" height="38" alt=""><span>POTA Mate<small>AMATEUR RADIO DASHBOARD</small></span></a>
   <button class="primary" data-log>Log in WRL ↗</button>
   <nav class="dashboard-nav" aria-label="Dashboard">
@@ -169,6 +169,7 @@ try {
   </section>
   <footer><span>POTA Mate</span><span>Amateur radio station workspace</span></footer>
 </main>
+<a class="plain back-to-top" href="#page-top">↑ Back to top</a>
 <dialog id="spot-handoff">
   <div class="dialog-heading"><h2 id="handoff-title">Log this spot in WRL</h2><button type="button" data-close="spot-handoff" class="plain" aria-label="Close">×</button></div>
   <p id="handoff-instructions">Use these details when entering your contact in World Radio League.</p>

@@ -94,3 +94,15 @@
 @media(max-width:570px) {
   .dashboard-nav { gap:4px 14px; }
 }
+
+.back-to-top {
+  position:fixed;
+  right:max(12px, env(safe-area-inset-right));
+  bottom:calc(12px + env(safe-area-inset-bottom));
+  z-index:1001;
+  display:inline-flex;
+  align-items:center;
+  min-height:44px;
+  box-shadow:0 2px 8px #0003;
+}
+main { padding-bottom:64px; }
