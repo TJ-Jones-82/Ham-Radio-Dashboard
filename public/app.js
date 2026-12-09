@@ -162,6 +162,19 @@ callInput.addEventListener('input', () => {
   lookupResult.hidden = true;
 });
 
+function utcTimestamp(value) {
+  if (value == null || value === '') return '';
+  let timestamp = value;
+  if (typeof timestamp === 'string') {
+    timestamp = timestamp.trim();
+    if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.test(timestamp)) {
+      timestamp = timestamp.replace(' ', 'T') + 'Z';
+    }
+  }
+  const date = new Date(timestamp);
+  return Number.isFinite(date.getTime()) ? date.toISOString().slice(0, 19).replace('T', ' ') : '';
+}
+
 function renderSpots() {
   const sample = $('#use-samples').checked;
   const spots = sample ? sampleSpots : liveSpots;
@@ -175,7 +188,7 @@ function renderSpots() {
     (!filter.value || spot.mode === filter.value) &&
     [spot.activator, spot.reference, spot.name].some((value) => String(value ?? '').toLowerCase().includes(query)),
   );
-  shown.sort((a, b) => (Date.parse(b.spotTime) || 0) - (Date.parse(a.spotTime) || 0));
+  shown.sort((a, b) => utcTimestamp(b.spotTime).localeCompare(utcTimestamp(a.spotTime)));
   const body = $('#spot-rows');
   body.replaceChildren(...shown.map((spot) => {
     const park = el('div', spot.reference || '—');
@@ -186,13 +199,13 @@ function renderSpots() {
         lookup(spot.activator);
         callInput.focus();
         $('#lookup-title').scrollIntoView({ block: 'center' });
-      }), park, frequency || '—', spot.mode || '—',
+      }), park, frequency || '—', spot.mode || '—', utcTimestamp(spot.spotTime) || '—',
       button('Log in WRL', () => openSpotHandoff(spot, frequency)),
       ...(sample ? ['—'] : [button('Spot activation', () => editManualSpot(spot))]),
     ]);
   }));
   const unavailable = !sample && !spots.length;
-  if (!shown.length) emptyRow(body, unavailable ? spotStatus : 'No spots match these filters.', 6);
+  if (!shown.length) emptyRow(body, unavailable ? spotStatus : 'No spots match these filters.', 7);
   updateMapSpots(shown, sample);
   $('#spot-status').textContent = sample ? 'Sample data for trying the dashboard.' : unavailable ? '' : shown.length + ' of ' + spots.length + ' live spots';
 }
