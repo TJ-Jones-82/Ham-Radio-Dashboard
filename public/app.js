@@ -677,7 +677,119 @@ const radarRegions = [
   ['conus', 20, 55, -130, -60],
 ];
 
+let alertRequest, alertPolygons;
+async function refreshWeatherAlerts() {
+  if (!radarMap || document.hidden) return;
+  alertRequest?.abort();
+  const request = new AbortController();
+  alertRequest = request;
+  const bounds = radarMap.getBounds();
+  const params = new URLSearchParams({
+    f: 'geojson', geometryType: 'esriGeometryEnvelope', inSR: '4326', outSR: '4326',
+    geometry: bounds.toBBoxString(), spatialRel: 'esriSpatialRelIntersects',
+    where: "prod_type LIKE '%Watch%' OR prod_type LIKE '%Warning%'",
+    outFields: 'prod_type,wfo,ends', returnGeometry: 'true', geometryPrecision: '4',
+    maxAllowableOffset: '0.002', orderByFields: 'objectid', resultRecordCount: '200',
+  });
+  const endpoint = 'https://mapservices.weather.noaa.gov/eventdriven/rest/services/WWA/watch_warn_adv/MapServer/1/query?';
+  const group = L.featureGroup();
+  try {
+    for (let offset = 0; ; ) {
+      params.set('resultOffset', offset);
+      const response = await fetch(endpoint + params, {
+        signal: AbortSignal.any([request.signal, AbortSignal.timeout(20000)]), cache: 'no-store',
+      });
+      if (!response.ok) throw Error();
+      const data = await response.json();
+      if (!Array.isArray(data.features)) throw Error();
+      for (const feature of data.features) {
+        const { prod_type: event, ends, wfo } = feature.properties || {};
+        if (!feature.geometry || !event) continue;
+        const end = ends ? new Date(ends) : null;
+        if (end && end.getTime() <= Date.now()) continue;
+        const warning = /warning/i.test(event);
+        const popup = document.createElement('div');
+        popup.append(el('strong', event));
+        if (wfo) popup.append(el('p', 'NWS office ' + wfo));
+        if (end && Number.isFinite(end.getTime())) popup.append(el('p', 'Until ' + end.toLocaleString()));
+        L.geoJSON(feature, { style: { color: warning ? '#c02736' : '#ab6400', weight: 3,
+          dashArray: warning ? undefined : '8 5', fillOpacity: warning ? 0.18 : 0.08 } })
+          .bindPopup(popup).addTo(group);
+      }
+      offset += data.features.length;
+      if (!data.features.length || !(data.properties?.exceededTransferLimit || data.exceededTransferLimit || data.features.length === 200)) break;
+    }
+    if (request.signal.aborted) return;
+    if (alertPolygons) radarMap.removeLayer(alertPolygons);
+    alertPolygons = group.addTo(radarMap);
+    radarMarker.bringToFront();
+    activityStatus('alerts', group.getLayers().length ? 'Current NWS alert areas. Tap an outline for details.' :
+      'No active NWS watches or warnings returned for this map area.');
+  } catch {
+    if (request.signal.aborted) return;
+    if (alertPolygons) radarMap.removeLayer(alertPolygons);
+    activityStatus('alerts', 'NWS watch and warning data unavailable.');
+  }
+}
+
+let motionTimer, motionRequest;
+const motionButton = $('#radar-motion');
+function stopRadarLoop() {
+  if (!motionRequest) return;
+  motionRequest.abort();
+  motionRequest = null;
+  clearTimeout(motionTimer);
+  motionButton.textContent = 'Play storm movement';
+  motionButton.setAttribute('aria-pressed', 'false');
+  if (radarLayer) {
+    delete radarLayer.wmsParams.time;
+    radarLayer.redraw();
+  }
+}
+motionButton.addEventListener('click', async () => {
+  if (motionRequest) return stopRadarLoop();
+  if (!radarLayer) return;
+  const request = new AbortController();
+  motionRequest = request;
+  motionButton.textContent = 'Return to latest radar';
+  motionButton.setAttribute('aria-pressed', 'true');
+  activityStatus('radar', 'Loading recent NWS radar scans…');
+  try {
+    const [region, layer] = radarLayer.wmsParams.layers.split(':');
+    const url = 'https://opengeo.ncep.noaa.gov/geoserver/' + region + '/' + layer + '/ows?service=WMS&version=1.3.0&request=GetCapabilities';
+    const response = await fetch(url, { signal: AbortSignal.any([request.signal, AbortSignal.timeout(12000)]) });
+    if (!response.ok) throw Error();
+    const xml = new DOMParser().parseFromString(await response.text(), 'text/xml');
+    const dimension = [...xml.querySelectorAll('Dimension, Extent')].find(node =>
+      node.getAttribute('name') === 'time' && node.textContent.includes(','));
+    const scans = [...new Set((dimension?.textContent ?? '').split(',').map(value => Date.parse(value.trim()))
+      .filter(t => t >= Date.now() - 1800000 && t <= Date.now()))].sort((a, b) => a - b);
+    if (scans.length < 2) throw Error();
+    let index = 0;
+    function advance() {
+      if (request.signal.aborted) return;
+      radarLayer.setParams({ time: new Date(scans[index]).toISOString() });
+      index = (index + 1) % scans.length;
+      motionTimer = setTimeout(() => {
+        if (!radarLayer.isLoading()) advance();
+        else radarLayer.once('load', advance);
+      }, 1100);
+    }
+    advance();
+  } catch {
+    if (request.signal.aborted) return;
+    stopRadarLoop();
+    activityStatus('radar', 'Recent scan history unavailable. Showing latest radar.');
+  }
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && motionRequest) stopRadarLoop();
+  if (!document.hidden && radarMap) refreshWeatherAlerts();
+});
+
 function centerRadar({ latitude, longitude }) {
+  stopRadarLoop();
+  motionButton.disabled = true;
   const center = [latitude, longitude];
   $('#radar-map').hidden = false;
   if (!radarMap) {
@@ -686,7 +798,10 @@ function centerRadar({ latitude, longitude }) {
     radarMarker = L.circleMarker(center, { radius: 5, color: '#164e8a', fillColor: '#fff', fillOpacity: 1 })
       .bindTooltip('Your location').addTo(radarMap);
   }
+  radarMap.off('moveend', refreshWeatherAlerts);
   radarMap.setView(center, 8);
+  radarMap.on('moveend', refreshWeatherAlerts);
+  refreshWeatherAlerts();
   radarMarker.setLatLng(center);
   if (radarLayer) radarMap.removeLayer(radarLayer);
   radarLayer = null;
@@ -696,7 +811,13 @@ function centerRadar({ latitude, longitude }) {
     activityStatus('radar', 'Your location is outside the NWS regional radar mosaics.');
     return;
   }
+  motionButton.disabled = false;
   const id = region[0];
+  function thisScanLabel() {
+    const time = radarLayer?.wmsParams.time;
+    return time ? 'Observed radar · ' + new Date(time).toLocaleString() + ' · Alert outlines are current.' :
+      'NWS base reflectivity · Map refreshed ' + new Date().toLocaleTimeString();
+  }
   let tileFailed = false;
   radarLayer = L.tileLayer.wms('https://opengeo.ncep.noaa.gov/geoserver/ows', {
     layers: id + ':' + id + '_bref_qcd', format: 'image/png', transparent: true,
@@ -706,11 +827,12 @@ function centerRadar({ latitude, longitude }) {
     activityStatus('radar', 'Loading NWS radar…');
   }).on('tileerror', () => { tileFailed = true; }).on('load', () => {
     activityStatus('radar', tileFailed ? 'Some radar imagery is unavailable. Open NWS radar for the official viewer.' :
-      'NWS base reflectivity · Map refreshed ' + new Date().toLocaleTimeString());
+      thisScanLabel());
   }).addTo(radarMap);
 }
 setInterval(() => {
-  if (radarLayer && !document.hidden) radarLayer.setParams({ _refresh: Math.floor(Date.now() / 300000) });
+  refreshWeatherAlerts();
+  if (radarLayer && !motionRequest && !document.hidden) radarLayer.setParams({ _refresh: Math.floor(Date.now() / 300000) });
 }, 300000);
 
 for (const button of $$('[data-radio-location]')) {

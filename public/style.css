@@ -71,3 +71,7 @@
 #spot-map { visibility:hidden; }
 .vector-active #spot-map { visibility:visible; }
 .spot-pin { width:18px;height:18px;border:2px solid white;border-radius:50%;background:#924200;box-shadow:0 0 2px #26251e;padding:0; }
+
+.weather-key span::before { content:""; display:inline-block; width:1.6em; margin-right:.4em; vertical-align:middle; border-top:3px dashed #ab6400; }
+.weather-key span:last-child::before { border-top:3px solid #c02736; }
+#alerts-status:empty { display:none; }

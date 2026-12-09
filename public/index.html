@@ -98,8 +98,10 @@ try {
   </section>
   <section class="panel spots" id="radar" aria-labelledby="radar-title">
     <div class="panel-heading"><div><h2 id="radar-title">Local weather radar</h2><p>National Weather Service base reflectivity · Refreshes every five minutes</p></div></div>
-    <div class="filters"><button class="primary" data-radio-location>Use my location</button><a class="plain" href="https://radar.weather.gov/" target="_blank" rel="noopener noreferrer">Open NWS radar ↗</a></div>
+    <div class="filters"><button class="primary" data-radio-location>Use my location</button><button class="plain" id="radar-motion" aria-pressed="false" disabled>Play storm movement</button><a class="plain" href="https://radar.weather.gov/" target="_blank" rel="noopener noreferrer">Open NWS radar ↗</a></div>
+    <div class="filters weather-key"><span>Watch</span><span>Warning</span></div>
     <div id="radar-map" hidden aria-label="Weather radar centered on your location"></div>
+    <p class="status" id="alerts-status" role="status"></p>
     <p class="status" id="radar-status" role="status">Use your location to load local radar.</p>
   </section>
   <footer><span>POTA Mate</span><span>Amateur radio station workspace</span></footer>
