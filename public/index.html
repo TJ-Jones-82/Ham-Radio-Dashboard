@@ -27,7 +27,7 @@ try {
 <body>
 <header class="top"><div class="top-inner">
   <a class="brand" href="#overview"><img class="station-icon" src="/kr4ftv-icon-192.png" width="38" height="38" alt=""><span>POTA Mate<small>AMATEUR RADIO DASHBOARD</small></span></a>
-  <nav aria-label="Dashboard"><a href="#overview">Overview</a><a href="#spots">POTA Spots</a><a href="#band-plan">Band plan</a></nav>
+  <nav aria-label="Dashboard"><a href="#overview">Overview</a><a href="#activation">Activation</a><a href="#spots">POTA Spots</a><a href="#band-plan">Band plan</a></nav>
   <button class="primary" data-log>Log in WRL ↗</button>
 </div></header>
 <main id="overview">
@@ -71,6 +71,24 @@ try {
       <button class="primary" type="submit">Look up callsign</button>
     </form>
     <div id="lookup-result" class="status" aria-live="polite" hidden></div>
+  </section>
+  <section id="activation" class="panel spots" aria-labelledby="activation-title">
+    <div class="panel-heading"><div><h2 id="activation-title">POTA activation</h2><p>Start a session here, then post your spot on POTA and log contacts in WRL.</p></div></div>
+    <form id="activation-form" class="filters">
+      <label>Callsign <input name="call" required pattern="[A-Za-z0-9]+(?:\/[A-Za-z0-9]+)*" maxlength="32" autocapitalize="characters"></label>
+      <label>Park reference <input name="park" required pattern="[A-Za-z0-9]+-[0-9]+" maxlength="20" placeholder="US-1234" autocapitalize="characters"></label>
+      <label>Frequency (MHz) <input name="frequency" type="number" min="0.000001" step="any" required placeholder="14.285"></label>
+      <label>Mode <select name="mode"><option>SSB</option><option>CW</option><option>FT8</option><option>FT4</option><option>FM</option><option>AM</option><option>DATA</option></select></label>
+      <label>Spot comment <input name="comment" maxlength="150"></label>
+      <button class="primary" id="activation-save">Start activation</button>
+    </form>
+    <p class="status" id="activation-status" role="status"></p>
+    <div class="filters" id="activation-actions" hidden>
+      <button type="button" class="plain" id="activation-copy">Copy spot details</button>
+      <a class="plain" href="https://pota.app/" target="_blank" rel="noopener noreferrer">Open POTA spotting ↗</a>
+      <a class="plain" id="activation-wrl" target="_blank" rel="noopener noreferrer">Open WRL ↗</a>
+      <button type="button" class="plain" id="activation-end">End session</button>
+    </div>
   </section>
   <section id="spots" class="panel spots">
     <div class="panel-heading"><div><h2>POTA spots</h2><p>Parks on the Air activators</p></div><div class="actions"><label class="check"><input id="use-samples" type="checkbox"> Sample spots</label><button id="refresh-spots" class="plain">↻ Refresh</button></div></div>

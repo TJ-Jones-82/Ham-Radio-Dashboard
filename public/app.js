@@ -876,3 +876,49 @@ setInterval(() => {
 }, 1000);
 document.addEventListener('visibilitychange', pollActivity);
 refreshActivity('nets');
+
+const activationKey = 'pota-mate-activation';
+let activation = load(activationKey, null);
+const activationForm = $('#activation-form');
+const activationStatus = $('#activation-status');
+
+function showActivation() {
+  $('#activation-actions').hidden = !activation?.started;
+  $('#activation-save').textContent = activation?.started ? 'Update activation' : 'Start activation';
+  activationStatus.textContent = activation?.started ?
+    activation.call + ' at ' + activation.park + ' · Started ' + new Date(activation.started).toLocaleString() : '';
+}
+for (const input of activationForm.elements) {
+  if (input.name && activation?.[input.name]) input.value = activation[input.name];
+}
+showActivation();
+activationForm.addEventListener('submit', event => {
+  event.preventDefault();
+  const details = Object.fromEntries(new FormData(activationForm));
+  details.call = details.call.toUpperCase();
+  details.park = details.park.toUpperCase();
+  const next = { ...details, started: activation?.started || new Date().toISOString() };
+  if (!save(activationKey, next)) return;
+  activation = next;
+  showActivation();
+});
+$('#activation-end').addEventListener('click', () => {
+  const next = { ...activation, started: null };
+  if (!save(activationKey, next)) return;
+  activation = next;
+  showActivation();
+  activationStatus.textContent = 'Session ended.';
+});
+$('#activation-wrl').href = wrlUrl();
+$('#activation-wrl').addEventListener('click', event => { event.currentTarget.href = wrlUrl(); });
+$('#activation-copy').addEventListener('click', async () => {
+  const details = [activation.call, activation.park,
+    (Number(activation.frequency) * 1000).toFixed(3).replace(/\.?0+$/, '') + ' kHz',
+    activation.mode, activation.comment].filter(Boolean).join(' · ');
+  try {
+    await navigator.clipboard.writeText(details);
+    activationStatus.textContent = 'Spot details copied. Sign in to POTA and choose Add Spot to publish.';
+  } catch {
+    activationStatus.textContent = details;
+  }
+});
