@@ -102,6 +102,18 @@ createServer(async (request, response) => {
       await radioActivity(path, request, response);
       return;
     }
+    if (path === '/api/park') {
+      const ref = new URL(request.url, 'http://localhost').searchParams.get('ref') || '';
+      if (!/^[A-Z0-9]{1,8}-[0-9]{1,10}$/.test(ref)) return response.writeHead(400).end();
+      const upstream = await fetch('https://api.pota.app/park/' + ref, { signal: AbortSignal.timeout(8000) });
+      if (upstream.status === 404) return response.writeHead(404).end();
+      if (!upstream.ok) throw Error('Park directory unavailable');
+      const park = await upstream.json();
+      if (park.reference !== ref || !park.name) return response.writeHead(404).end();
+      return response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
+        name: park.name, region: park.locationDesc, location: park.locationName,
+      }));
+    }
     if (path === '/api/license') {
       const call = new URL(request.url, 'http://localhost').searchParams.get('call') || '';
       if (call.length > 32 || !/^[A-Z0-9]+(?:\/[A-Z0-9]+)*$/.test(call) || !/[A-Z]/.test(call) || !/\d/.test(call)) {

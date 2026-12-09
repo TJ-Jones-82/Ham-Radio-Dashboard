@@ -951,3 +951,65 @@ manualSpotForm.addEventListener('submit', event => {
   openSpotHandoff({ activator: call.toUpperCase(), reference: park.toUpperCase(), mode, comments: comment },
     formattedFrequency, destination);
 });
+
+const emergencyForm = $('#emergency-form');
+const emergencyResults = $('#emergency-results');
+const emergencyStatus = $('#emergency-status');
+const parkReferencePattern = /^[A-Z0-9]{1,8}-[0-9]{1,10}$/;
+
+let emergencyLookup = 0;
+async function showEmergencyContacts(reference) {
+  const lookupId = ++emergencyLookup;
+  emergencyResults.replaceChildren();
+  emergencyStatus.textContent = 'Looking up ' + reference + '…';
+  try {
+    const response = await fetch('/api/park?' + new URLSearchParams({ ref: reference }));
+    if (lookupId !== emergencyLookup) return;
+    if (response.status === 404) {
+      emergencyStatus.textContent = 'No POTA park found for ' + reference + '.';
+      return;
+    }
+    if (!response.ok) throw Error();
+    const park = await response.json();
+    if (lookupId !== emergencyLookup) return;
+    const location = [...new Set([park.location, park.region].filter(Boolean))].join(' ');
+    emergencyStatus.textContent = [park.name, reference, location].filter(Boolean).join(' · ');
+    if (reference.startsWith('US-')) {
+      const call = el('a', 'Call 911 (U.S. emergencies)', 'primary');
+      call.href = 'tel:911';
+      emergencyResults.append(call);
+    }
+    for (const [label, agency] of [
+      ['Park office or rangers', 'official park office ranger phone'],
+      ['Police or sheriff', 'local government police sheriff non-emergency phone'],
+      ['Fire or EMS', 'local government fire EMS non-emergency phone'],
+    ]) {
+      const link = el('a', 'Find ' + label, 'plain');
+      link.href = 'https://www.google.com/search?' + new URLSearchParams({
+        q: [park.name, location, agency].filter(Boolean).join(' '),
+      });
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      emergencyResults.append(link);
+    }
+    emergencyResults.append(el('span', 'Confirm the local agency and phone number on its official site.'));
+  } catch {
+    if (lookupId === emergencyLookup) emergencyStatus.textContent = 'Park directory unavailable. Try again.';
+  }
+}
+
+emergencyForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  emergencyLookup++;
+  const query = emergencyForm.elements.query.value.trim().toUpperCase();
+  emergencyResults.replaceChildren();
+  if (parkReferencePattern.test(query)) return showEmergencyContacts(query);
+  const parks = [...new Set(liveSpots.filter(spot => spot.activator?.toUpperCase() === query)
+    .map(spot => spot.reference).filter(ref => parkReferencePattern.test(ref)))];
+  if (!parks.length) {
+    emergencyStatus.textContent = 'No current POTA spot for that callsign. Enter a park reference to look up the operating location.';
+    return;
+  }
+  emergencyStatus.textContent = 'Parks reported in current POTA spots for ' + query + '. Confirm the operating park.';
+  for (const park of parks) emergencyResults.append(button(park, () => showEmergencyContacts(park)));
+});

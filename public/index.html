@@ -142,6 +142,15 @@ try {
     <p class="status" id="alerts-status" role="status"></p>
     <p class="status" id="radar-status" role="status">Use your location to load local radar.</p>
   </section>
+  <section id="emergency" class="panel spots" aria-labelledby="emergency-title">
+    <div class="panel-heading"><div><h2 id="emergency-title">Emergency services lookup</h2><p>Find emergency and local agency contacts by POTA park reference or activator callsign.</p></div></div>
+    <form id="emergency-form" class="filters">
+      <input name="query" required maxlength="32" aria-label="Callsign or park reference" placeholder="Callsign or US-1234" autocapitalize="characters">
+      <button class="primary">Find contacts</button>
+    </form>
+    <p id="emergency-status" class="status" role="status"></p>
+    <div id="emergency-results" class="filters"></div>
+  </section>
   <footer><span>POTA Mate</span><span>Amateur radio station workspace</span></footer>
 </main>
 <dialog id="spot-handoff">
