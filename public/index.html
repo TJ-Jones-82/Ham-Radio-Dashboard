@@ -90,10 +90,22 @@ try {
       <button type="button" class="plain" id="activation-end">End session</button>
     </div>
   </section>
+  <section id="manual-spot" class="panel spots" aria-labelledby="manual-spot-title">
+    <div class="panel-heading"><div><h2 id="manual-spot-title">Manual POTA spot</h2><p>Prepare a spot to publish in POTA, or use the details to log a completed contact in WRL.</p></div></div>
+    <form id="manual-spot-form" class="filters">
+      <label>Activator callsign <input name="call" required pattern="[A-Za-z0-9]+(?:\/[A-Za-z0-9]+)*" maxlength="32" autocapitalize="characters"></label>
+      <label>Park reference <input name="park" required pattern="[A-Za-z0-9]+-[0-9]+" maxlength="20" placeholder="US-1234" autocapitalize="characters"></label>
+      <label>Frequency (MHz) <input name="frequency" type="number" min="0.000001" step="any" required placeholder="14.285"></label>
+      <label>Mode <select name="mode"><option>SSB</option><option>USB</option><option>LSB</option><option>RTTY</option><option>PSK31</option><option>DV</option><option>Other</option><option>CW</option><option>FT8</option><option>FT4</option><option>FM</option><option>AM</option><option>DATA</option></select></label>
+      <label>Spot comment <input name="comment" maxlength="150"></label>
+      <button class="primary" name="destination" value="pota">Prepare POTA spot</button>
+      <button class="plain" name="destination" value="wrl">Log contact in WRL</button>
+    </form>
+  </section>
   <section id="spots" class="panel spots">
     <div class="panel-heading"><div><h2>POTA spots</h2><p>Parks on the Air activators</p></div><div class="actions"><label class="check"><input id="use-samples" type="checkbox"> Sample spots</label><button id="refresh-spots" class="plain">↻ Refresh</button></div></div>
     <div class="filters"><input id="spot-search" type="search" placeholder="Search callsign, park, or reference" aria-label="Search spots"><select id="spot-mode" aria-label="Filter spot mode"><option value="">All modes</option></select></div>
-    <div class="table-scroll"><table><thead><tr><th>Callsign</th><th>Park</th><th>Frequency</th><th>Mode</th><th>Action</th></tr></thead><tbody id="spot-rows"></tbody></table></div>
+    <div class="table-scroll"><table><thead><tr><th>Callsign</th><th>Park</th><th>Frequency</th><th>Mode</th><th>Log</th><th>Spot</th></tr></thead><tbody id="spot-rows"></tbody></table></div>
     <p class="status" id="spot-status" role="status">Loading spots…</p>
   </section>
   <section class="tools" aria-label="Station tools">
@@ -133,8 +145,8 @@ try {
   <footer><span>POTA Mate</span><span>Amateur radio station workspace</span></footer>
 </main>
 <dialog id="spot-handoff">
-  <div class="dialog-heading"><h2>Log this spot in WRL</h2><button type="button" data-close="spot-handoff" class="plain" aria-label="Close">×</button></div>
-  <p>Use these details when entering your contact in World Radio League.</p>
+  <div class="dialog-heading"><h2 id="handoff-title">Log this spot in WRL</h2><button type="button" data-close="spot-handoff" class="plain" aria-label="Close">×</button></div>
+  <p id="handoff-instructions">Use these details when entering your contact in World Radio League.</p>
   <label for="handoff-details" class="handoff-label">Spot details</label>
   <textarea id="handoff-details" rows="5" readonly></textarea>
   <p id="handoff-status" role="status"></p>

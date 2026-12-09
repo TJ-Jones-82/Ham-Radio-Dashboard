@@ -66,15 +66,22 @@ $$('[data-log]').forEach((node) => node.addEventListener('click', () => {
 }));
 $$('[data-close]').forEach((node) => node.addEventListener('click', () => $('#' + node.dataset.close).close()));
 
-function openSpotHandoff(spot, frequency) {
+function openSpotHandoff(spot, frequency, destination = 'wrl') {
+  const pota = destination === 'pota';
+  $('#handoff-title').textContent = pota ? 'Post this spot on POTA' : 'Log this contact in WRL';
+  $('#handoff-instructions').textContent = pota ?
+    'Copy the details, then sign in to POTA and choose Add Spot.' :
+    'Use these details in WRL if you completed the contact.';
   $('#handoff-details').value = [
     'Callsign: ' + (spot.activator || '—'),
     'Frequency: ' + (frequency || '—'),
     'Mode: ' + (spot.mode || '—'),
     'POTA park: ' + (spot.reference || '—'),
+    ...(spot.comments ? ['Comment: ' + spot.comments] : []),
   ].join('\n');
   $('#handoff-status').textContent = '';
-  $('#handoff-wrl').href = wrlUrl();
+  $('#handoff-wrl').href = pota ? 'https://pota.app/' : wrlUrl();
+  $('#handoff-wrl').textContent = pota ? 'Open POTA ↗' : 'Open WRL ↗';
   $('#spot-handoff').showModal();
 }
 
@@ -180,10 +187,11 @@ function renderSpots() {
         $('#lookup-title').scrollIntoView({ block: 'center' });
       }), park, frequency || '—', spot.mode || '—',
       button('Log in WRL', () => openSpotHandoff(spot, frequency)),
+      ...(sample ? ['—'] : [button('Spot activation', () => editManualSpot(spot))]),
     ]);
   }));
   const unavailable = !sample && !spots.length;
-  if (!shown.length) emptyRow(body, unavailable ? spotStatus : 'No spots match these filters.', 5);
+  if (!shown.length) emptyRow(body, unavailable ? spotStatus : 'No spots match these filters.', 6);
   updateMapSpots(shown, sample);
   $('#spot-status').textContent = sample ? 'Sample data for trying the dashboard.' : unavailable ? '' : shown.length + ' of ' + spots.length + ' live spots';
 }
@@ -921,4 +929,25 @@ $('#activation-copy').addEventListener('click', async () => {
   } catch {
     activationStatus.textContent = details;
   }
+});
+
+const manualSpotForm = $('#manual-spot-form');
+function editManualSpot(spot) {
+  const fields = manualSpotForm.elements;
+  fields.call.value = spot.activator ?? '';
+  fields.park.value = spot.reference ?? '';
+  fields.frequency.value = Number(spot.frequency) > 0 ? Number(spot.frequency) / 1000 : '';
+  fields.mode.value = [...fields.mode.options].some(option => option.value === spot.mode) ? spot.mode : 'Other';
+  fields.comment.value = String(spot.comments ?? '').slice(0, 150);
+  manualSpotForm.scrollIntoView({ block: 'center' });
+  fields.frequency.focus({ preventScroll: true });
+}
+manualSpotForm.addEventListener('submit', event => {
+  event.preventDefault();
+  const { call, park, frequency, mode, comment } = Object.fromEntries(new FormData(manualSpotForm));
+  const destination = event.submitter?.value || 'pota';
+  const formattedFrequency = destination === 'pota' ?
+    Number((Number(frequency) * 1000).toFixed(3)) + ' kHz' : frequency + ' MHz';
+  openSpotHandoff({ activator: call.toUpperCase(), reference: park.toUpperCase(), mode, comments: comment },
+    formattedFrequency, destination);
 });

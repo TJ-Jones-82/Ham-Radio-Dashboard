@@ -81,3 +81,6 @@
 #activation-form label { margin:0; }
 #activation-form { align-items:end; }
 #activation-actions[hidden] { display:none; }
+
+#manual-spot-form { align-items:end; }
+#manual-spot-form label { margin:0; }
