@@ -175,6 +175,7 @@ function renderSpots() {
     (!filter.value || spot.mode === filter.value) &&
     [spot.activator, spot.reference, spot.name].some((value) => String(value ?? '').toLowerCase().includes(query)),
   );
+  shown.sort((a, b) => (Date.parse(b.spotTime) || 0) - (Date.parse(a.spotTime) || 0));
   const body = $('#spot-rows');
   body.replaceChildren(...shown.map((spot) => {
     const park = el('div', spot.reference || '—');
@@ -1049,3 +1050,11 @@ sectionMenu.addEventListener('keydown', event => {
 document.addEventListener('click', event => {
   if (!sectionMenu.contains(event.target)) sectionMenu.open = false;
 });
+
+for (const toggle of $$('[data-list-toggle]')) {
+  toggle.addEventListener('click', () => {
+    const expanded = toggle.closest('[data-list-preview]').classList.toggle('list-expanded');
+    toggle.setAttribute('aria-expanded', String(expanded));
+    toggle.textContent = expanded ? 'Show latest 3' : 'Show all';
+  });
+}

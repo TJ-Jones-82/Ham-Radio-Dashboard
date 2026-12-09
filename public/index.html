@@ -128,8 +128,8 @@ try {
       <button class="plain" name="destination" value="wrl">Log contact in WRL</button>
     </form>
   </section>
-  <section id="spots" class="panel spots">
-    <div class="panel-heading"><div><h2>POTA spots</h2><p>Parks on the Air activators</p></div><div class="actions"><label class="check"><input id="use-samples" type="checkbox"> Sample spots</label><button id="refresh-spots" class="plain">↻ Refresh</button></div></div>
+  <section id="spots" data-list-preview class="panel spots">
+    <div class="panel-heading"><div><h2>POTA spots</h2><p>Parks on the Air activators</p></div><div class="actions"><label class="check"><input id="use-samples" type="checkbox"> Sample spots</label><button type="button" class="plain" data-list-toggle aria-expanded="false" aria-controls="spot-rows">Show all</button><button id="refresh-spots" class="plain">↻ Refresh</button></div></div>
     <div class="filters"><input id="spot-search" type="search" placeholder="Search callsign, park, or reference" aria-label="Search spots"><select id="spot-mode" aria-label="Filter spot mode"><option value="">All modes</option></select></div>
     <div class="table-scroll"><table><thead><tr><th>Callsign</th><th>Park</th><th>Frequency</th><th>Mode</th><th>Log</th><th>Spot</th></tr></thead><tbody id="spot-rows"></tbody></table></div>
     <p class="status" id="spot-status" role="status">Loading spots…</p>

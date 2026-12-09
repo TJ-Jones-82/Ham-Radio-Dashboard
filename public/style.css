@@ -119,3 +119,6 @@ main { padding-bottom:64px; }
 #useful-links summary { cursor:pointer; padding:17px 18px; font-size:1.2rem; font-weight:700; }
 #useful-links ul { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr)); gap:12px 24px; margin:0; padding:0 18px 18px; list-style:none; }
 #useful-links a { text-underline-offset:3px; }
+
+[data-list-preview]:not(.list-expanded) tbody > tr:nth-child(n+4),
+[data-list-preview]:not(.list-expanded) #wrl-more { display:none; }
