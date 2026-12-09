@@ -111,22 +111,27 @@ createServer(async (request, response) => {
       }
       const data = '[out:json][timeout:12];nwr(around:25000,'+lat.toFixed(3)+','+lon.toFixed(3)+')' +
         '["amenity"~"^(police|fire_station|ambulance_station)$"][~"^(phone|contact:phone)$"~"."];out tags 50;';
+      const hosts = ['overpass-api.de', 'overpass.private.coffee'];
+      // Start the two worldwide mirrors together so a slow primary cannot
+      // consume the request budget before the backup gets a chance.
+      const controller = new AbortController();
       let directory;
-      for (const host of ['overpass-api.de', 'overpass.private.coffee']) {
-        try {
+      try {
+        directory = await Promise.any(hosts.map(async host => {
           const upstream = await fetch('https://' + host + '/api/interpreter?' + new URLSearchParams({ data }), {
-            signal: AbortSignal.timeout(15000),
+            signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12500)]),
           });
-          if (!upstream.ok) continue;
+          if (!upstream.ok) throw Error('Phone directory unavailable');
           const payload = await upstream.json();
-          if (payload.remark || !Array.isArray(payload.elements)) continue;
-          directory = payload;
-          break;
-        } catch {
-          // Try the alternate directory endpoint.
-        }
+          if (payload.remark || !Array.isArray(payload.elements)) throw Error('Incomplete phone directory');
+          return payload;
+        }));
+      } catch {
+        return response.writeHead(503, { 'Content-Type': 'application/json' })
+          .end(JSON.stringify({ error: 'Directory providers did not respond.' }));
+      } finally {
+        controller.abort();
       }
-      if (!directory) return response.writeHead(503).end();
       const seen = new Set();
       const listings = [];
       for (const item of directory.elements) {

@@ -1013,6 +1013,11 @@ emergencyForm.addEventListener('submit', async event => {
     }
     const location = [fields['Registered city'], fields['Registered state'], fields['Registered ZIP']].filter(Boolean).join(' ');
     emergencyStatus.textContent = query + ' · Registered location ' + location + ' (' + (data.source || 'license directory') + '). Confirm the operator’s current location.';
+    if (/^[A-Z]{2}$/.test(fields['Registered state']) && /^[0-9]{5}$/.test(fields['Registered ZIP'])) {
+      const call = el('a', 'Call 911 (U.S. emergencies)', 'primary');
+      call.href = 'tel:911';
+      emergencyResults.append(call);
+    }
     renderEmergencyPhones({ zip: fields['Registered ZIP'] || '' }, lookupId);
   } catch {
     if (lookupId === emergencyLookup) emergencyStatus.textContent = 'Callsign directory unavailable. Try again.';
@@ -1052,6 +1057,6 @@ async function renderEmergencyPhones(params, lookupId) {
     }
     results.append(list);
   } catch {
-    if (lookupId === emergencyLookup) results.textContent = 'Local phone directory unavailable. Try again.';
+    if (lookupId === emergencyLookup) results.textContent = 'Nearby agency numbers are temporarily unavailable from OpenStreetMap.';
   }
 }
