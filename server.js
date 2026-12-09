@@ -30,8 +30,11 @@ async function arrlRecords(call) {
     details.find('br').replaceWith('\n');
     const fields = {};
     for (const line of details.text().split('\n')) {
-      const location = line.trim().match(/,?\s+([A-Z]{2})\s+\d{5}(?:-\d{4})?$/);
-      if (location) fields['Registered state'] = location[1];
+      const location = line.trim().match(/,?\s+([A-Z]{2})\s+(\d{5})(?:-\d{4})?$/);
+      if (location) {
+        fields['Registered state'] = location[1];
+        fields['Registered ZIP'] = location[2];
+      }
       const match = line.trim().match(/^(License Class|Radio Service|Issue Date|Expire Date):\s*(.+)$/);
       if (match) fields[match[1]] = match[2].trim();
     }

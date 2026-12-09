@@ -143,8 +143,9 @@ try {
     <p class="status" id="radar-status" role="status">Use your location to load local radar.</p>
   </section>
   <section id="emergency" class="panel spots" aria-labelledby="emergency-title">
-    <div class="panel-heading"><div><h2 id="emergency-title">Emergency services lookup</h2><p>Find emergency and local agency contacts by POTA park reference or activator callsign.</p></div></div>
+    <div class="panel-heading"><div><h2 id="emergency-title">Emergency services lookup</h2><p>Find emergency and local agency contacts by POTA park reference or callsign registration.</p></div></div>
     <form id="emergency-form" class="filters">
+      <select name="kind" aria-label="Search by"><option value="call">Callsign</option><option value="park">Park reference</option></select>
       <input name="query" required maxlength="32" aria-label="Callsign or park reference" placeholder="Callsign or US-1234" autocapitalize="characters">
       <button class="primary">Find contacts</button>
     </form>
