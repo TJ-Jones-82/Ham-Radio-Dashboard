@@ -974,7 +974,12 @@ async function showEmergencyContacts(reference) {
     if (lookupId !== emergencyLookup) return;
     const location = [...new Set([park.location, park.region].filter(Boolean))].join(' ');
     emergencyStatus.textContent = [park.name, reference, location].filter(Boolean).join(' · ');
-    renderEmergencyLinks(location || park.name, reference.startsWith('US-'), park.name);
+    if (reference.startsWith('US-')) {
+      const call = el('a', 'Call 911 (U.S. emergencies)', 'primary');
+      call.href = 'tel:911';
+      emergencyResults.append(call);
+    }
+    renderEmergencyPhones({ lat: park.latitude ?? '', lon: park.longitude ?? '' }, lookupId);
   } catch {
     if (lookupId === emergencyLookup) emergencyStatus.textContent = 'Park directory unavailable. Try again.';
   }
@@ -1008,30 +1013,45 @@ emergencyForm.addEventListener('submit', async event => {
     }
     const location = [fields['Registered state'], fields['Registered ZIP']].filter(Boolean).join(' ');
     emergencyStatus.textContent = query + ' · Registered location ' + location + ' (ARRL license record). Confirm the operator’s current location.';
-    renderEmergencyLinks(location + ' USA', false);
+    renderEmergencyPhones({ zip: fields['Registered ZIP'] || '' }, lookupId);
   } catch {
     if (lookupId === emergencyLookup) emergencyStatus.textContent = 'Callsign directory unavailable. Try again.';
   }
 });
 
-function renderEmergencyLinks(location, usa, park) {
-  if (usa) {
-    const call = el('a', 'Call 911 (U.S. emergencies)', 'primary');
-    call.href = 'tel:911';
-    emergencyResults.append(call);
+async function renderEmergencyPhones(params, lookupId) {
+  const results = el('div');
+  emergencyResults.append(results);
+  if (Object.values(params).some(value => value === '')) {
+    results.textContent = 'No precise park or ZIP location available for local phone listings.';
+    return;
   }
-  for (const [label, agency] of [
-    ['Park office or rangers', 'official park office ranger phone'],
-    ['Police or sheriff', 'local government police sheriff non-emergency phone'],
-    ['Fire or EMS', 'local government fire EMS non-emergency phone'],
-  ].slice(park ? 0 : 1)) {
-    const link = el('a', 'Find ' + label, 'plain');
-    link.href = 'https://www.google.com/search?' + new URLSearchParams({
-      q: [park, location, agency].filter(Boolean).join(' '),
-    });
-    link.target = '_blank';
-    link.rel = 'noopener noreferrer';
-    emergencyResults.append(link);
+  results.textContent = 'Loading nearby phone listings…';
+  try {
+    const response = await fetch('/api/local-phones?' + new URLSearchParams(params));
+    if (!response.ok) throw Error();
+    const { listings } = await response.json();
+    if (lookupId !== emergencyLookup) return;
+    if (!listings.length) {
+      results.textContent = 'No public agency phone listings found within 25 km (15.5 miles).';
+      return;
+    }
+    results.replaceChildren(el('p', 'Nearby agency listings from OpenStreetMap. Confirm service area and number before relying on a listing.'));
+    const list = el('ul');
+    const labels = { police: 'Police', fire_station: 'Fire station', ambulance_station: 'Ambulance station' };
+    for (const listing of listings) {
+      const entry = el('li', (listing.name || labels[listing.category] || 'Local agency') + ' · ');
+      const phone = el('a', listing.phone);
+      phone.href = 'tel:' + listing.dial;
+      const source = el('a', 'Source');
+      source.href = listing.source;
+      source.target = '_blank';
+      source.rel = 'noopener noreferrer';
+      entry.append(phone, ' · ', source);
+      list.append(entry);
+    }
+    results.append(list);
+  } catch {
+    if (lookupId === emergencyLookup) results.textContent = 'Local phone directory unavailable. Try again.';
   }
-  emergencyResults.append(el('span', 'Confirm the local agency and phone number on its official site.'));
 }

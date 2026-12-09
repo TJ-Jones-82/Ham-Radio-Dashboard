@@ -105,6 +105,45 @@ createServer(async (request, response) => {
       await radioActivity(path, request, response);
       return;
     }
+    if (path === '/api/local-phones') {
+      const query = new URL(request.url, 'http://localhost').searchParams;
+      let lat = Number(query.get('lat')), lon = Number(query.get('lon'));
+      const zip = query.get('zip');
+      if (zip) {
+        if (!/^\d{5}$/.test(zip)) return response.writeHead(400).end();
+        const upstream = await fetch('https://api.zippopotam.us/us/' + zip, { signal: AbortSignal.timeout(6000) });
+        if (upstream.status === 404) return response.writeHead(404).end();
+        if (!upstream.ok) throw Error('ZIP directory unavailable');
+        const place = (await upstream.json()).places?.[0];
+        lat = Number(place?.latitude);
+        lon = Number(place?.longitude);
+      } else if (!query.get('lat')?.trim() || !query.get('lon')?.trim()) {
+        return response.writeHead(400).end();
+      }
+      if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+        return response.writeHead(400).end();
+      }
+      const data = '[out:json][timeout:12];nwr(around:25000,'+lat.toFixed(3)+','+lon.toFixed(3)+')' +
+        '["amenity"~"^(police|fire_station|ambulance_station)$"][~"^(phone|contact:phone)$"~"."];out tags 50;';
+      const upstream = await fetch('https://overpass-api.de/api/interpreter', {
+        method: 'POST', body: new URLSearchParams({ data }), signal: AbortSignal.timeout(16000),
+      });
+      if (!upstream.ok) throw Error('Phone directory unavailable');
+      const directory = await upstream.json();
+      if (directory.remark || !Array.isArray(directory.elements)) throw Error('Incomplete phone directory response');
+      const seen = new Set();
+      const listings = [];
+      for (const item of directory.elements) {
+        const tags = item.tags || {};
+        const phone = String(tags['contact:phone'] || tags.phone || '').trim();
+        const dial = phone.replace(/[ ().-]/g, '');
+        if (!/^\+?\d{7,15}$/.test(dial) || seen.has(dial)) continue;
+        seen.add(dial);
+        listings.push({ name: tags.name, category: tags.amenity, phone, dial,
+          source: 'https://www.openstreetmap.org/' + item.type + '/' + item.id });
+      }
+      return response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ listings }));
+    }
     if (path === '/api/park') {
       const ref = new URL(request.url, 'http://localhost').searchParams.get('ref') || '';
       if (!/^[A-Z0-9]{1,8}-[0-9]{1,10}$/.test(ref)) return response.writeHead(400).end();
@@ -114,7 +153,7 @@ createServer(async (request, response) => {
       const park = await upstream.json();
       if (park.reference !== ref || !park.name) return response.writeHead(404).end();
       return response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
-        name: park.name, region: park.locationDesc, location: park.locationName,
+        name: park.name, region: park.locationDesc, location: park.locationName, latitude: park.latitude, longitude: park.longitude,
       }));
     }
     if (path === '/api/license') {
