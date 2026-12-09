@@ -2,45 +2,33 @@ import { radioActivity } from './radio-activity.js';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 
-import { load } from 'cheerio';
 
 import { parseCallsign } from '@ham2k/lib-callsigns';
 import { analyzeFromCountryFile, useBuiltinCountryFile } from '@ham2k/lib-country-files';
 
 useBuiltinCountryFile();
 
-async function arrlRecords(call) {
-  const upstream = await fetch('https://www.arrl.org/advanced-call-sign-search', {
-    method: 'POST',
-    body: new URLSearchParams({ _method: 'POST', 'data[Search][terms]': call, 'data[PubaccEn][type]': 'a' }),
-    signal: AbortSignal.timeout(20000),
+async function callookRecords(call) {
+  const upstream = await fetch('https://callook.info/' + encodeURIComponent(call) + '/json', {
+    signal: AbortSignal.timeout(8000),
   });
-  if (!upstream.ok) throw new Error('ARRL search unavailable');
-  const $ = load(await upstream.text());
-  const items = $('.list2 li').has('h3');
-  if (!items.length && !$('#flashMessage').text().includes('There are no results')) {
-    throw new Error('Unrecognized ARRL response');
+  if (!upstream.ok) throw Error('Callook unavailable');
+  const record = await upstream.json();
+  if (record.status === 'INVALID') return [];
+  if (record.status !== 'VALID' || record.current?.callsign?.toUpperCase() !== call) {
+    throw Error('Unexpected Callook response');
   }
-  const records = [];
-  for (const item of items) {
-    const heading = $(item).find('h3').text().trim();
-    const parts = heading.split(',');
-    if (parts.pop().trim().toUpperCase() !== call) continue;
-    const details = $(item);
-    details.find('br').replaceWith('\n');
-    const fields = {};
-    for (const line of details.text().split('\n')) {
-      const location = line.trim().match(/,?\s+([A-Z]{2})\s+(\d{5})(?:-\d{4})?$/);
-      if (location) {
-        fields['Registered state'] = location[1];
-        fields['Registered ZIP'] = location[2];
-      }
-      const match = line.trim().match(/^(License Class|Radio Service|Issue Date|Expire Date):\s*(.+)$/);
-      if (match) fields[match[1]] = match[2].trim();
-    }
-    records.push({ call, name: parts.join(',').trim(), fields });
+  const fields = {};
+  const locality = record.address?.line2?.trim().match(/^(.*?)\s+([A-Z]{2})\s+(\d{5})(?:-\d{4})?$/);
+  if (locality) {
+    fields['Registered city'] = locality[1].replace(/,$/, '');
+    fields['Registered state'] = locality[2];
+    fields['Registered ZIP'] = locality[3];
   }
-  return records;
+  if (record.current.operClass) fields['License Class'] = record.current.operClass;
+  if (record.otherInfo?.grantDate) fields['Grant Date'] = record.otherInfo.grantDate;
+  if (record.otherInfo?.expiryDate) fields['Expire Date'] = record.otherInfo.expiryDate;
+  return [{ call, name: record.name, fields }];
 }
 
 async function potaRecords(call) {
@@ -59,14 +47,14 @@ async function searchLicense(call, response) {
   const base = parsed.baseCall || call;
   const entity = analyzeFromCountryFile(parsed);
   const usa = /^(?:[KNW]|A[A-L])/.test(base);
-  const source = usa ? 'ARRL license record' : 'POTA operator profile';
+  const source = usa ? 'Callook FCC license record' : 'POTA operator profile';
   let records = [];
   let message;
   try {
-    records = usa ? await arrlRecords(base) : await potaRecords(base);
+    records = usa ? await callookRecords(base) : await potaRecords(base);
     if (!records.length) message = 'No matching ' + source + ' for ' + base + '.';
   } catch {
-    message = 'The ' + (usa ? 'ARRL' : 'POTA') + ' directory is temporarily unavailable.';
+    message = 'The ' + (usa ? 'Callook' : 'POTA') + ' directory is temporarily unavailable.';
   }
   const mobile = parsed.postindicators?.some(value => ['AM', 'MM'].includes(value));
   const geography = entity?.entityName && !mobile ? {

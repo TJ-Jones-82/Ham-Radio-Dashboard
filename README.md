@@ -15,7 +15,7 @@ Open http://localhost:3000 on the computer running the server.
 
 ## Host for others
 
-Deploy this folder at the root of its own HTTPS origin with a Node web-service host. Use Node 24, install with `npm ci`, and start with `npm start`. The app listens on the host-provided PORT (default 3000). Allow outbound HTTPS to api.pota.app, www.hamqsl.com, and www.arrl.org. Share the resulting HTTPS URL. On supported phones, use the browser’s Add to Home Screen action.
+Deploy this folder at the root of its own HTTPS origin with a Node web-service host. Use Node 24, install with `npm ci`, and start with `npm start`. The app listens on the host-provided PORT (default 3000). Allow outbound HTTPS to api.pota.app, www.hamqsl.com, and callook.info. Share the resulting HTTPS URL. On supported phones, use the browser’s Add to Home Screen action.
 
 ## Accounts and maps
 

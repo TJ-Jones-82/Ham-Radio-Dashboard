@@ -1011,8 +1011,8 @@ emergencyForm.addEventListener('submit', async event => {
       emergencyStatus.textContent = data.message || 'No registered locality available for this callsign.';
       return;
     }
-    const location = [fields['Registered state'], fields['Registered ZIP']].filter(Boolean).join(' ');
-    emergencyStatus.textContent = query + ' · Registered location ' + location + ' (ARRL license record). Confirm the operator’s current location.';
+    const location = [fields['Registered city'], fields['Registered state'], fields['Registered ZIP']].filter(Boolean).join(' ');
+    emergencyStatus.textContent = query + ' · Registered location ' + location + ' (' + (data.source || 'license directory') + '). Confirm the operator’s current location.';
     renderEmergencyPhones({ zip: fields['Registered ZIP'] || '' }, lookupId);
   } catch {
     if (lookupId === emergencyLookup) emergencyStatus.textContent = 'Callsign directory unavailable. Try again.';
