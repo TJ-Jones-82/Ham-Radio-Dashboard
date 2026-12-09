@@ -1035,3 +1035,17 @@ function renderEmergencyLinks(location, usa, park) {
   }
   emergencyResults.append(el('span', 'Confirm the local agency and phone number on its official site.'));
 }
+
+const sectionMenu = $('#section-menu');
+sectionMenu.addEventListener('click', event => {
+  if (event.target.closest('a')) sectionMenu.open = false;
+});
+sectionMenu.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && sectionMenu.open) {
+    sectionMenu.open = false;
+    sectionMenu.querySelector('summary').focus();
+  }
+});
+document.addEventListener('click', event => {
+  if (!sectionMenu.contains(event.target)) sectionMenu.open = false;
+});
