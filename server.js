@@ -1,4 +1,3 @@
-import zipcodes from 'zipcodes';
 import { radioActivity } from './radio-activity.js';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -94,57 +93,6 @@ createServer(async (request, response) => {
       await radioActivity(path, request, response);
       return;
     }
-    if (path === '/api/local-phones') {
-      const query = new URL(request.url, 'http://localhost').searchParams;
-      let lat = Number(query.get('lat')), lon = Number(query.get('lon'));
-      const zip = query.get('zip');
-      if (zip) {
-        if (!/^\d{5}$/.test(zip)) return response.writeHead(400).end();
-        const place = zipcodes.lookup(zip);
-        if (!place) return response.writeHead(404).end();
-        ({ latitude: lat, longitude: lon } = place);
-      } else if (!query.get('lat')?.trim() || !query.get('lon')?.trim()) {
-        return response.writeHead(400).end();
-      }
-      if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
-        return response.writeHead(400).end();
-      }
-      const data = '[out:json][timeout:12];nwr(around:25000,'+lat.toFixed(3)+','+lon.toFixed(3)+')' +
-        '["amenity"~"^(police|fire_station|ambulance_station)$"][~"^(phone|contact:phone)$"~"."];out tags 50;';
-      const hosts = ['overpass-api.de', 'overpass.private.coffee'];
-      // Start the two worldwide mirrors together so a slow primary cannot
-      // consume the request budget before the backup gets a chance.
-      const controller = new AbortController();
-      let directory;
-      try {
-        directory = await Promise.any(hosts.map(async host => {
-          const upstream = await fetch('https://' + host + '/api/interpreter?' + new URLSearchParams({ data }), {
-            signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12500)]),
-          });
-          if (!upstream.ok) throw Error('Phone directory unavailable');
-          const payload = await upstream.json();
-          if (payload.remark || !Array.isArray(payload.elements)) throw Error('Incomplete phone directory');
-          return payload;
-        }));
-      } catch {
-        return response.writeHead(503, { 'Content-Type': 'application/json' })
-          .end(JSON.stringify({ error: 'Directory providers did not respond.' }));
-      } finally {
-        controller.abort();
-      }
-      const seen = new Set();
-      const listings = [];
-      for (const item of directory.elements) {
-        const tags = item.tags || {};
-        const phone = String(tags['contact:phone'] || tags.phone || '').trim();
-        const dial = phone.replace(/[ ().-]/g, '');
-        if (!/^\+?\d{7,15}$/.test(dial) || seen.has(dial)) continue;
-        seen.add(dial);
-        listings.push({ name: tags.name, category: tags.amenity, phone, dial,
-          source: 'https://www.openstreetmap.org/' + item.type + '/' + item.id });
-      }
-      return response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ listings }));
-    }
     if (path === '/api/park') {
       const ref = new URL(request.url, 'http://localhost').searchParams.get('ref') || '';
       if (!/^[A-Z0-9]{1,8}-[0-9]{1,10}$/.test(ref)) return response.writeHead(400).end();
@@ -154,7 +102,7 @@ createServer(async (request, response) => {
       const park = await upstream.json();
       if (park.reference !== ref || !park.name) return response.writeHead(404).end();
       return response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
-        name: park.name, region: park.locationDesc, location: park.locationName, latitude: park.latitude, longitude: park.longitude,
+        name: park.name, region: park.locationDesc, location: park.locationName,
       }));
     }
     if (path === '/api/license') {
