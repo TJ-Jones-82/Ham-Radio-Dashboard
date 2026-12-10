@@ -988,7 +988,6 @@ async function showEmergencyContacts(reference) {
     if (lookupId !== emergencyLookup) return;
     const location = [...new Set([park.location, park.region].filter(Boolean))].join(' ');
     emergencyStatus.textContent = [park.name, reference, location].filter(Boolean).join(' · ');
-    renderEmergencyLinks(location, reference.startsWith('US-'), park.name);
   } catch {
     if (lookupId === emergencyLookup) emergencyStatus.textContent = 'Park directory unavailable. Try again.';
   }
@@ -1022,33 +1021,28 @@ emergencyForm.addEventListener('submit', async event => {
     }
     const location = [fields['Registered city'], fields['Registered state'], fields['Registered ZIP']].filter(Boolean).join(' ');
     emergencyStatus.textContent = query + ' · Registered location ' + location + ' (' + (data.source || 'license directory') + '). Confirm the operator’s current location.';
-    renderEmergencyLinks(location + ' USA', true);
   } catch {
     if (lookupId === emergencyLookup) emergencyStatus.textContent = 'Callsign directory unavailable. Try again.';
   }
 });
 
-function renderEmergencyLinks(location, usa, park) {
-  if (usa) {
-    const call = el('a', 'Open phone app for 911', 'primary');
-    call.href = 'tel:911';
-    emergencyResults.append(call, el('span', 'Confirm the call on your device.'));
-  }
-  for (const [label, agency] of [
-    ['Park office or rangers', 'official park office ranger phone'],
-    ['Police or sheriff', 'local government police sheriff non-emergency phone'],
-    ['Fire or EMS', 'local government fire EMS non-emergency phone'],
-  ].slice(park ? 0 : 1)) {
-    const link = el('a', 'Find ' + label, 'plain');
-    link.href = 'https://www.google.com/search?' + new URLSearchParams({
-      q: [park, location, agency].filter(Boolean).join(' '),
-    });
-    link.target = '_blank';
-    link.rel = 'noopener noreferrer';
-    emergencyResults.append(link);
-  }
-  emergencyResults.append(el('span', 'Confirm the local agency and phone number on its official site.'));
-}
+const incidentForm = $('#incident-form');
+incidentForm.addEventListener('input', () => emergencyResults.replaceChildren());
+incidentForm.addEventListener('submit', event => {
+  event.preventDefault();
+  const location = incidentForm.elements.location.value.trim();
+  if (!location) return;
+  const source = el('a', 'Find official law enforcement dispatch for ' + location, 'plain');
+  source.href = 'https://www.google.com/search?' + new URLSearchParams({
+    q: location + ' official police sheriff dispatch 10-digit phone number',
+  });
+  source.target = '_blank';
+  source.rel = 'noopener noreferrer';
+  emergencyResults.replaceChildren(
+    el('p', 'No verified 10-digit dispatch number is available in POTA Mate for this area. Use the number published by the agency serving the incident location.'),
+    source,
+  );
+});
 
 const sectionMenu = $('#section-menu');
 sectionMenu.addEventListener('click', event => {
